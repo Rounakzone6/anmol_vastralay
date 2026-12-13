@@ -1,10 +1,10 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useQueryClient, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpBatchLink } from '@trpc/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { clearToken, getToken } from '@/lib/auth';
+import { clearToken } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -25,11 +25,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     trpc.createClient({
       links: [
         httpBatchLink({
-          url: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/trpc',
-          headers() {
-            const token = getToken();
-            return token ? { Authorization: `Bearer ${token}` } : {};
-          },
+          url: '/api/trpc',
         }),
       ],
     }),
@@ -44,11 +40,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 export function useLogout() {
   const router = useRouter();
-  const utils = trpc.useUtils();
+  const cache = useQueryClient();
 
-  return () => {
-    clearToken();
-    utils.invalidate();
+  return async () => {
+    await clearToken();
+    cache.clear();
     router.push('/login');
     router.refresh();
   };

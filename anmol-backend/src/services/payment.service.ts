@@ -1,16 +1,19 @@
+import { pageOptions, type StaffListInput } from '@backend/models/staff-list';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import crypto from 'crypto';
 import { VerifyRazorpayPaymentSchema } from '@backend/models/payment.model';
-import { InvoiceService } from '@backend/services/invoice.service';
+import { FulfillmentService } from './fulfillment.service';
+import Razorpay from 'razorpay';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class PaymentService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly invoiceService: InvoiceService,
+    private readonly fulfillment: FulfillmentService,
   ) {}
 
   async getPaymentHistory(userId: string) {
@@ -32,9 +35,26 @@ export class PaymentService {
     });
   }
 
-  async adminGetPayments() {
+  async adminGetPayments(input?: StaffListInput) {
+    const match = { contains: input?.search, mode: 'insensitive' as const };
     return this.prisma.payment.findMany({
-      orderBy: { createdAt: 'desc' },
+      ...pageOptions(input),
+      where: {
+        ...(input
+          ? { paymentMethod: { not: 'COD' }, transactionId: { not: null } }
+          : {}),
+        ...(input?.search
+          ? {
+              OR: [
+                { orderId: match },
+                { transactionId: match },
+                { user: { name: match } },
+                { user: { phone: match } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         user: { select: { name: true, email: true, phone: true } },
       },
@@ -70,80 +90,166 @@ export class PaymentService {
       });
     }
 
-    const payment = await this.prisma.payment.findFirst({
+    const payment = await this.prisma.$primary().payment.findFirst({
       where: {
+        userId,
+        paymentMethod: 'RAZORPAY',
         OR: [
+          { gatewayOrderId: input.razorpay_order_id },
           { transactionId: input.razorpay_order_id },
           { transactionId: input.razorpay_payment_id },
         ],
       },
     });
-
-    if (!payment || payment.userId !== userId) {
+    if (!payment)
       throw new TRPCError({
         code: 'NOT_FOUND',
         message: 'Payment record not found',
       });
+    const gateway = new Razorpay({
+      key_id: process.env.RAZORPAY_KEY_ID!,
+      key_secret: secret,
+    });
+    const entity = await gateway.payments.fetch(input.razorpay_payment_id);
+    if (
+      entity.order_id !== input.razorpay_order_id ||
+      entity.status !== 'captured'
+    ) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'Awaiting capture. Check your orders before paying again.',
+      });
+    }
+    const result = await this.capture(
+      entity.order_id,
+      entity.id,
+      Number(entity.amount),
+      entity.currency,
+      userId,
+    );
+    if (!result)
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'Payment not found' });
+    return result;
+  }
+
+  async recordFailure(gatewayOrderId: string) {
+    await this.prisma.payment.updateMany({
+      where: {
+        paymentMethod: 'RAZORPAY',
+        status: 'PENDING',
+        OR: [{ gatewayOrderId }, { transactionId: gatewayOrderId }],
+      },
+      data: { status: 'FAILED' },
+    });
+  }
+
+  async capture(
+    gatewayOrderId: string,
+    paymentId: string,
+    amountPaise: number,
+    currency: string,
+    userId?: string,
+  ) {
+    if (
+      !gatewayOrderId ||
+      !paymentId ||
+      !Number.isSafeInteger(amountPaise) ||
+      currency !== 'INR'
+    ) {
+      throw new Error('Incomplete capture receipt');
     }
     const result = await this.prisma.$transaction(async (tx) => {
-      const claimedPayment = await tx.payment.updateMany({
-        where: { id: payment.id, status: 'PENDING' },
-        data: {
-          status: 'COMPLETED',
-          transactionId: input.razorpay_payment_id, // Store actual pay_... transaction ID for Razorpay disputes/tracking
+      const payment = await tx.payment.findFirst({
+        where: {
+          paymentMethod: 'RAZORPAY',
+          userId,
+          OR: [
+            { gatewayOrderId },
+            { transactionId: gatewayOrderId },
+            { transactionId: paymentId },
+          ],
         },
       });
+      // Membership payments have a separate lifecycle.
+      if (!payment) return null;
+      if (
+        (payment.gatewayOrderId && payment.gatewayOrderId !== gatewayOrderId) ||
+        Math.round(Number(payment.amount) * 100) !== amountPaise
+      )
+        throw new Error('Capture mismatch');
 
-      if (claimedPayment.count === 0) {
-        return tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
-      }
-
-      const order = await tx.order.updateMany({
-        where: { id: payment.orderId, status: 'PENDING' },
-        data: {
-          status: 'PROCESSING',
-        },
+      const claimed = await tx.payment.updateMany({
+        where: { id: payment.id, status: { in: ['PENDING', 'FAILED'] } },
+        data: { status: 'COMPLETED', transactionId: paymentId, gatewayOrderId },
       });
+      const saved = await tx.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+      });
+      if (saved.transactionId !== paymentId || saved.status !== 'COMPLETED')
+        throw new Error('Unexpected payment state');
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${payment.orderId} FOR UPDATE`;
+      const order = await tx.order.findUniqueOrThrow({
+        where: { id: payment.orderId },
+        include: { items: true },
+      });
+      if (!claimed.count)
+        return { ...saved, review: !!order.reconciliationNote };
 
-      if (order.count > 0) {
-        await tx.orderStatusHistory.create({
-          data: {
-            orderId: payment.orderId,
-            status: 'PROCESSING',
-            note: 'Payment confirmed and order is being prepared',
-          },
-        });
-
-        const orderItems = await tx.orderItem.findMany({
-          where: { orderId: payment.orderId, variantId: { not: null } },
-          select: { variantId: true, quantity: true },
-        });
-
-        for (const item of orderItems) {
-          if (item.variantId) {
-            const updated = await tx.productVariant.updateMany({
-              where: {
-                id: item.variantId,
-                stockQty: { gte: item.quantity },
-              },
+      const lines = order.items
+        .filter((i) => i.variantId)
+        .sort((a, b) => a.variantId!.localeCompare(b.variantId!));
+      let note =
+        order.status === 'PENDING'
+          ? null
+          : 'Payment received after order status changed. Review required.';
+      if (!note && lines.length) {
+        const ids = lines.map((i) => i.variantId!);
+        const locked = await tx.$queryRaw<
+          { id: string; productId: string; stockQty: number }[]
+        >`
+          SELECT id, "productId", "stockQty" FROM "ProductVariant"
+          WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+        const stock = new Map(locked.map((v) => [v.id, v]));
+        for (const item of lines) {
+          const variant = stock.get(item.variantId!);
+          if (
+            !variant ||
+            variant.productId !== item.productId ||
+            variant.stockQty < item.quantity
+          ) {
+            note =
+              'Payment received. Insufficient stock. Manual review required before dispatch.';
+            break;
+          }
+          variant.stockQty -= item.quantity;
+        }
+        if (!note)
+          for (const item of lines) {
+            await tx.productVariant.update({
+              where: { id: item.variantId! },
               data: { stockQty: { decrement: item.quantity } },
             });
-            if (updated.count === 0) {
-              console.warn(
-                `[CP Concurrency] Stock shortage detected during payment confirmation for variant: ${item.variantId}`,
-              );
-            }
           }
-        }
       }
-
-      return tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      const status = note ? order.status : 'PROCESSING';
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status,
+          fulfillmentPending: !note,
+          reconciliationNote: note,
+          statusHistory: {
+            create: {
+              status,
+              note: note ?? 'Payment captured and stock allocated',
+            },
+          },
+        },
+      });
+      return { ...saved, review: !!note };
     });
-    this.invoiceService
-      .emailOrderInvoice(payment.orderId)
-      .catch((error) =>
-        console.error('Failed to send paid order invoice email', error),
-      );
+    if (result && !result.review)
+      await this.fulfillment.publish(result.orderId);
     return result;
   }
 }

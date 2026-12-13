@@ -70,6 +70,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
           <h1 className="text-2xl font-extrabold text-gray-900 sm:text-3xl">
             Order #{order.id.slice(-8).toUpperCase()}
           </h1>
+            {order.reconciliationNote && <p role="status" className="my-3 border-l-4 border-amber-600 bg-amber-50 p-4 text-amber-950">{order.reconciliationNote} Please do not pay again.</p>}
           <p className="mt-2 text-sm text-gray-500">
             Placed on <time dateTime={order.createdAt.toString()}>{new Date(order.createdAt).toLocaleDateString()}</time>
           </p>

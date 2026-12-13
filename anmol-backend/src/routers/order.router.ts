@@ -1,3 +1,4 @@
+import { StaffList } from '@backend/models/staff-list';
 import {
   protectedProcedure,
   publicProcedure,
@@ -69,9 +70,11 @@ export const orderRouter = router({
       return ctx.services.order.generateInvoice(undefined, input.orderId);
     }),
 
-  adminGetOrders: staffProcedure.query(async ({ ctx }) => {
-    return ctx.services.order.adminGetOrders();
-  }),
+  adminGetOrders: staffProcedure
+    .input(StaffList)
+    .query(async ({ ctx, input }) => {
+      return ctx.services.order.adminGetOrders(input);
+    }),
 
   adminUpdateOrderStatus: staffProcedure
     .input(UpdateOrderStatusSchema)

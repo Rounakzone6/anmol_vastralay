@@ -22,9 +22,8 @@ export const metadata = pageMetadata({
 });
 
 export default async function Home() {
-  const [banners, latest, allProducts, categories] = await Promise.all([
+  const [banners, allProducts, categories] = await Promise.all([
     fetchPublicTrpc<any[]>('banner.getBanners', { placement: 'HERO' }),
-    fetchPublicTrpc<ProductList>('product.list', { pageSize: 8, includeInactive: false }),
     fetchPublicTrpc<ProductList>('product.list', { pageSize: 40, includeInactive: false }),
     fetchPublicTrpc<any[]>('category.list', { includeInactive: false }),
   ]);
@@ -58,24 +57,19 @@ export default async function Home() {
         dangerouslySetInnerHTML={{ __html: jsonLd(websiteJsonLd) }}
       />
 
-      {/* ── 1. Circular Curated Category Story Bubbles ────────── */}
       <CategoryNav initialCategories={categories || []} />
 
-      {/* ── 2. Cinema-Grade Luxury Hero Slider ──────────────── */}
       <header>
         <HeroSlider initialBanners={banners || []} />
       </header>
 
-      {/* ── 3. High-Impact Dual Editorial Spotlights ─────────── */}
+      {!allProducts && <p role="alert" className="mx-auto max-w-screen-xl bg-amber-50 px-6 py-4">The catalogue is temporarily unavailable. <a className="underline" href="/">Try again</a></p>}
       <SpotlightDualBanners />
 
-      {/* ── 4. Interactive Royal Curated Masterpiece Tabs ─────── */}
-      <RoyalCuratedTabs initialProducts={latest?.items || []} />
+      <RoyalCuratedTabs initialProducts={allProducts?.items.slice(0, 8) || []} />
 
-      {/* ── 5. Shop By Royal Occasion Showcase ───────────────── */}
       <OccasionShowcase />
 
-      {/* ── 6. Category Sections with Dedicated Banners ──────── */}
       {(categories || []).map((category: any) => {
         const categoryProducts = productsByCategory.get(category.id) || [];
         if (categoryProducts.length === 0) return null;
@@ -92,10 +86,8 @@ export default async function Home() {
         );
       })}
 
-      {/* ── 7. The Anmol Promise & Artisan Heritage Values ───── */}
       <HeritageValues />
 
-      {/* ── 8. Bride Testimonials & Social Proof ─────────────── */}
       <BrideTestimonials />
     </div>
   );

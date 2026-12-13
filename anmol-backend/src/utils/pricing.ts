@@ -6,14 +6,13 @@ function toNumber(value: Numeric): number {
   return typeof value === 'number' ? value : Number(value);
 }
 
-function computeSellingPrice(
+export function computeSellingPrice(
   netPrice: Numeric,
-  discountPercent: Numeric,
+  discountPercent?: Numeric | null,
 ): number {
-  const net = toNumber(netPrice);
-  const discount = toNumber(discountPercent);
-  const selling = net * (1 - discount / 100);
-  return Math.round(selling * 100) / 100;
+  const paise = Math.round(toNumber(netPrice) * 100);
+  const basisPoints = Math.round(toNumber(discountPercent ?? 0) * 100);
+  return Math.round((paise * (10000 - basisPoints)) / 10000) / 100;
 }
 
 export function withProductPricing<

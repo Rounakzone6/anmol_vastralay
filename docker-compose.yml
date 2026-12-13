@@ -137,10 +137,11 @@ services:
   # Admin Panel
   admin:
     build:
-      context: ./anmol-admin
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: anmol-admin/Dockerfile
     container_name: anmol-admin
     environment:
+      INTERNAL_TRPC_URL: http://backend:3001/trpc
       NEXT_PUBLIC_API_URL: http://localhost:3001/trpc
       NEXT_PUBLIC_SITE_URL: http://localhost:3002
     ports:

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Input, Label } from '@/components/ui';
-import { setToken } from '@/lib/auth';
+import { useEffect } from 'react';
 import { trpc } from '@/lib/trpc';
 import { LogIn, ShoppingBag, KeyRound } from 'lucide-react';
 
@@ -13,6 +13,11 @@ export default function LoginPage() {
   const [step, setStep] = useState<'LOGIN' | 'OTP'>('LOGIN');
   const [email, setEmail] = useState('');
 
+  useEffect(() => {
+    localStorage.removeItem('anmol_admin_token');
+    localStorage.removeItem('anmol-admin-auth-storage');
+    document.cookie = 'admin_token=; path=/; max-age=0';
+  }, []);
   const login = trpc.auth.login.useMutation({
     onSuccess: (data) => {
       setEmail(data.email);
@@ -23,7 +28,11 @@ export default function LoginPage() {
 
   const verifyOtp = trpc.auth.verifyOtp.useMutation({
     onSuccess: (data) => {
-      setToken(data.token);
+      if (!['ADMIN', 'STAFF'].includes(data.user.role)) {
+        setError('Please sign in with a staff account.');
+        setStep('LOGIN');
+        return;
+      }
       router.push('/dashboard');
       router.refresh();
     },

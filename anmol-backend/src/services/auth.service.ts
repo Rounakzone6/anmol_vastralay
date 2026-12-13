@@ -167,7 +167,6 @@ export class AuthService implements OnModuleInit {
 
     // Store purpose-bound OTP in Redis (expires in 10 minutes)
     await redis.set(`otp:${purpose}:${targetEmail}`, code, 'EX', 600);
-    await redis.set(`otp:${targetEmail}`, code, 'EX', 600); // Backwards compatibility
     await redis.del(`otp:attempts:${purpose}:${targetEmail}`);
 
     // Set rate limit (60 seconds)
@@ -177,7 +176,6 @@ export class AuthService implements OnModuleInit {
     if (!sent) {
       // Rollback redis keys on failure
       await redis.del(`otp:${purpose}:${targetEmail}`);
-      await redis.del(`otp:${targetEmail}`);
       await redis.del(rateLimitKey);
       throw new BadRequestException(
         'Failed to send OTP email. Please try again.',
@@ -243,7 +241,6 @@ export class AuthService implements OnModuleInit {
 
       // Store purpose-bound OTP in Redis (expires in 10 minutes)
       await redis.set(`otp:${purpose}:${user.email}`, code, 'EX', 600);
-      await redis.set(`otp:${user.email}`, code, 'EX', 600); // Backwards compatibility
       await redis.del(`otp:attempts:${purpose}:${user.email}`);
 
       // Set rate limit (60 seconds)
@@ -253,7 +250,6 @@ export class AuthService implements OnModuleInit {
       if (!sent) {
         // Rollback redis keys on failure
         await redis.del(`otp:${purpose}:${user.email}`);
-        await redis.del(`otp:${user.email}`);
         await redis.del(rateLimitKey);
         throw new BadRequestException(
           'Failed to send OTP email. Please try again.',
@@ -296,43 +292,26 @@ export class AuthService implements OnModuleInit {
     const otpKey = `otp:${purpose}:${email}`;
     const attemptsKey = `otp:attempts:${purpose}:${email}`;
 
-    // Lookup purpose-bound OTP first, fallback to legacy key if present
-    let storedCode = await redis.get(otpKey);
-    if (!storedCode) {
-      storedCode = await redis.get(`otp:${email}`);
-    }
-
-    if (!storedCode) {
-      throw new UnauthorizedException('Invalid or expired OTP code');
-    }
-
-    if (storedCode !== code.trim()) {
-      const attempts = await redis.incr(attemptsKey);
-      await redis.expire(attemptsKey, 600);
-      if (attempts >= 5) {
-        await Promise.all([
-          redis.del(otpKey),
-          redis.del(`otp:${email}`),
-          redis.del(attemptsKey),
-          redis.set(lockoutKey, '1', 'EX', 900), // 15-minute lockout
-        ]);
-        throw new UnauthorizedException(
-          'Maximum OTP verification attempts exceeded. Account locked for 15 minutes.',
-        );
-      }
-      const remaining = 5 - attempts;
-      throw new UnauthorizedException(
-        `Invalid OTP code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
-      );
-    }
-
-    // Atomic one-time consumption: delete immediately upon successful verification
-    await Promise.all([
-      redis.del(otpKey),
-      redis.del(`otp:${email}`),
-      redis.del(attemptsKey),
-    ]);
-
+    // Check and consume the purpose-specific code in a single Redis operation.
+    const result = Number(await redis.eval(`
+      if redis.call('EXISTS', KEYS[3]) == 1 then return -2 end
+      local code = redis.call('GET', KEYS[1])
+      if not code then return -1 end
+      if code == ARGV[1] then
+        redis.call('DEL', KEYS[1], KEYS[2])
+        return 0
+      end
+      local attempts = redis.call('INCR', KEYS[2])
+      redis.call('EXPIRE', KEYS[2], 600)
+      if attempts >= 5 then
+        redis.call('DEL', KEYS[1], KEYS[2])
+        redis.call('SET', KEYS[3], '1', 'EX', 900)
+        return -2
+      end
+      return attempts
+    `, 3, otpKey, attemptsKey, lockoutKey, code.trim()));
+    if (result === -2) throw new UnauthorizedException('Account temporarily locked for 15 minutes.');
+    if (result !== 0) throw new UnauthorizedException('Invalid or expired OTP code');
 
     const userRecord = await this.prisma.user.findFirst({
       where: { email },

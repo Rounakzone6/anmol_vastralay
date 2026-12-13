@@ -38,7 +38,7 @@ export default function LoginPage() {
 
   const verifyOtpMutation = trpc.auth.verifyOtp.useMutation({
     onSuccess: (data) => {
-      setAuth(data.token, data.user);
+      setAuth(data.user);
       router.push('/');
     },
     onError: (err) => {
@@ -48,7 +48,7 @@ export default function LoginPage() {
 
   const googleAuthMutation = trpc.auth.googleAuth.useMutation({
     onSuccess: (data) => {
-      setAuth(data.token, data.user);
+      setAuth(data.user);
       router.push('/');
     },
     onError: (err) => {

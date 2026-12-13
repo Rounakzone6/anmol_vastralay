@@ -91,6 +91,7 @@ export default function POSPage() {
   
   // Barcode Gun state
   const [barcodeInput, setBarcodeInput] = useState('');
+  const saleAttempt = useRef({ fingerprint: '', key: '' });
   const barcodeRef = useRef<HTMLInputElement>(null);
 
   // Financial States
@@ -154,6 +155,7 @@ export default function POSPage() {
 
   const createOrder = trpc.pos.createOrder.useMutation({
     onSuccess: (data: any) => {
+      if (data.status !== 'ESTIMATE') saleAttempt.current = {fingerprint: '', key: ''};
       if (data.status === 'ESTIMATE') {
         toast.info(`Estimate ${data.invoiceNumber} generated!`);
       } else {
@@ -238,7 +240,7 @@ export default function POSPage() {
   const addItemToCart = useCallback((product: any, variant?: any) => {
     const variantId = variant?.id || undefined;
     const stockQty = variant?.stockQty ?? (product.variants?.[0]?.stockQty ?? 999);
-    const unitPrice = variant?.price ? Number(variant.price) : Number(product.netPrice);
+    const unitPrice = variant?.price ? Number(variant.price) : Number(product.sellingPrice ?? product.netPrice);
 
     setCart((prev) => {
       const existingIdx = prev.findIndex(
@@ -408,7 +410,14 @@ export default function POSPage() {
           ]
         : undefined;
 
+    if (createOrder.isPending) return;
+    const fingerprint = JSON.stringify([cart, customerPhone, paymentMethod, splitPaymentsPayload, grandTotal, discountAmount, taxRate, cashTendered]);
+    if (!isEstimate && fingerprint !== saleAttempt.current.fingerprint) {
+      saleAttempt.current = {fingerprint, key: crypto.randomUUID()};
+    }
     createOrder.mutate({
+      idempotencyKey: isEstimate ? undefined : saleAttempt.current.key,
+      expectedAmountPaise: Math.round(grandTotal * 100),
       items: cart.map((it) => ({
         productId: it.productId,
         variantId: it.variantId,
@@ -678,7 +687,7 @@ export default function POSPage() {
                       <div className="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between">
                         <div>
                           <span className="text-xs font-bold text-amber-400">
-                            ₹{Number(product.netPrice).toLocaleString('en-IN')}
+                            ₹{Number(product.sellingPrice ?? product.netPrice).toLocaleString('en-IN')}
                           </span>
                         </div>
 
@@ -1120,7 +1129,7 @@ export default function POSPage() {
                   {variantSelectorProduct.name}
                 </h3>
                 <p className="text-xs text-amber-400 font-mono mt-0.5">
-                  ₹{Number(variantSelectorProduct.netPrice).toLocaleString('en-IN')}
+                  ₹{Number(variantSelectorProduct.sellingPrice ?? variantSelectorProduct.netPrice).toLocaleString('en-IN')}
                 </p>
               </div>
               <button

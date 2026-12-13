@@ -22,7 +22,7 @@ import { Card } from '@/components/ui';
 import { ArrowRightLeft, RefreshCcw, Users, TrendingUp, PackageSearch } from 'lucide-react';
 import { format, subDays, isSameDay } from 'date-fns';
 
-const COLORS = ['#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444', '#3b82f6'];
+const COLORS = ['#85142b', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444', '#3b82f6'];
 const PAYMENT_COLORS = ['#3b82f6', '#10b981'];
 
 interface DashboardChartsProps {
@@ -41,7 +41,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
     });
 
     orders.forEach(order => {
-      if (order.status !== 'CANCELLED') {
+      if (['PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status)) {
         const orderDate = new Date(order.createdAt);
         const dayData = last7Days.find(d => isSameDay(d.date, orderDate));
         if (dayData) {
@@ -59,7 +59,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
 
     payments.forEach(p => {
       if (p.paymentMethod === 'COD') codValue += Number(p.amount);
-      else onlineValue += Number(p.amount);
+      else if (p.paymentMethod === 'RAZORPAY' && p.status === 'COMPLETED') onlineValue += Number(p.amount);
     });
 
     return [
@@ -83,7 +83,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
   const customerStats = useMemo(() => {
     const stats = new Map();
     orders.forEach(order => {
-      if (order.status !== 'CANCELLED') {
+      if (['PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status)) {
         const userStr = order.user?.name || order.user?.phone || 'Guest';
         if (!stats.has(userStr)) {
           stats.set(userStr, { name: userStr, totalSpent: 0, orderCount: 0 });

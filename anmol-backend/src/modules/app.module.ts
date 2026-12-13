@@ -20,6 +20,7 @@ import { CategoryService } from '@backend/services/category.service';
 import { ProductService } from '@backend/services/product.service';
 import { CartService } from '@backend/services/cart.service';
 import { OrderService } from '@backend/services/order.service';
+import { FulfillmentService } from '@backend/services/fulfillment.service';
 import { PaymentService } from '@backend/services/payment.service';
 import { UserService } from '@backend/services/user.service';
 import { CustomerService } from '@backend/services/customer.service';
@@ -94,6 +95,7 @@ import { SearchBloomService } from '@backend/services/search-bloom.service';
     CartService,
     OrderService,
     PaymentService,
+    FulfillmentService,
     UserService,
     CustomerService,
     BannerService,

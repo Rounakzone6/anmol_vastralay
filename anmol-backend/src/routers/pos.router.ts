@@ -1,3 +1,4 @@
+import { computeSellingPrice } from '@backend/utils/pricing';
 import { router, staffProcedure } from '@backend/config/trpc.config';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -26,7 +27,7 @@ export const posRouter = router({
         },
       });
 
-      if (variant && variant.product) {
+      if (variant?.product.isActive) {
         return {
           found: true,
           requiresVariantSelection: false,
@@ -35,6 +36,10 @@ export const posRouter = router({
             name: variant.product.name,
             brand: variant.product.brand,
             netPrice: Number(variant.product.netPrice),
+            sellingPrice: computeSellingPrice(
+              variant.product.netPrice,
+              variant.product.discountPercent,
+            ),
             discountPercent: Number(variant.product.discountPercent || 0),
             categoryName: variant.product.category?.name || 'General',
             image: variant.product.images[0]?.url || null,
@@ -77,6 +82,10 @@ export const posRouter = router({
             name: product.name,
             brand: product.brand,
             netPrice: Number(product.netPrice),
+            sellingPrice: computeSellingPrice(
+              product.netPrice,
+              product.discountPercent,
+            ),
             discountPercent: Number(product.discountPercent || 0),
             categoryName: product.category?.name || 'General',
             image: product.images[0]?.url || null,
@@ -144,7 +153,8 @@ export const posRouter = router({
   createOrder: staffProcedure
     .input(
       z.object({
-        idempotencyKey: z.string().optional(),
+        idempotencyKey: z.string().max(128).optional(),
+        expectedAmountPaise: z.number().int().nonnegative().optional(),
         items: z
           .array(
             z.object({
@@ -184,7 +194,7 @@ export const posRouter = router({
       if (input.idempotencyKey) {
         try {
           const cached = await redis.get(
-            `pos:idempotency:${input.idempotencyKey}`,
+            `pos:idempotency:${ctx.user.id}:${input.idempotencyKey}`,
           );
           if (cached) {
             return JSON.parse(cached);
@@ -197,8 +207,14 @@ export const posRouter = router({
         new Set(input.items.map((it) => it.productId)),
       );
       const products = await ctx.prisma.product.findMany({
-        where: { id: { in: productIds } },
-        select: { id: true, netPrice: true, name: true },
+        where: { id: { in: productIds }, isActive: true },
+        select: {
+          id: true,
+          netPrice: true,
+          discountPercent: true,
+          name: true,
+          variants: { select: { id: true } },
+        },
       });
 
       const productMap = new Map(products.map((p) => [p.id, p]));
@@ -212,7 +228,19 @@ export const posRouter = router({
             message: `Product ${item.productId} was not found in catalog`,
           });
         }
-        const authoritativePrice = Number(product.netPrice);
+        if (
+          product.variants.length &&
+          !product.variants.some((v) => v.id === item.variantId)
+        ) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Select an available colour and size.',
+          });
+        }
+        const authoritativePrice = computeSellingPrice(
+          product.netPrice,
+          product.discountPercent,
+        );
         subtotal += authoritativePrice * item.quantity;
         return {
           ...item,
@@ -238,6 +266,15 @@ export const posRouter = router({
           : 0;
       const totalAmount = Math.round((afterDiscount + taxAmount) * 100) / 100;
 
+      if (
+        input.expectedAmountPaise !== undefined &&
+        input.expectedAmountPaise !== Math.round(totalAmount * 100)
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Price changed. Refresh the bill before collecting payment.',
+        });
+      }
       // Step D: Payment Tender Validation
       if (input.paymentMethod === 'SPLIT') {
         if (!input.splitPayments || input.splitPayments.length === 0) {
@@ -248,7 +285,7 @@ export const posRouter = router({
           });
         }
         const splitSum = input.splitPayments.reduce((s, p) => s + p.amount, 0);
-        if (Math.abs(splitSum - totalAmount) > 0.05) {
+        if (Math.round(splitSum * 100) !== Math.round(totalAmount * 100)) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
             message: `Sum of split payments (₹${splitSum.toFixed(2)}) must equal total bill amount (₹${totalAmount.toFixed(2)})`,
@@ -312,9 +349,7 @@ export const posRouter = router({
       if (cleanPhone) {
         const customer = await ctx.prisma.user.upsert({
           where: { phone: cleanPhone },
-          update: input.customerName
-            ? { name: input.customerName.trim() }
-            : {},
+          update: input.customerName ? { name: input.customerName.trim() } : {},
           create: {
             phone: cleanPhone,
             name: input.customerName?.trim() || 'Valued Customer',
@@ -346,6 +381,10 @@ export const posRouter = router({
             totalAmount: new Prisma.Decimal(totalAmount),
             status: 'DELIVERED',
             source: 'POS',
+            checkoutKey: input.idempotencyKey
+              ? 'pos:' + ctx.user.id + ':' + input.idempotencyKey
+              : null,
+            discountAmount: input.discountAmount,
             shippingAddress: 'In-Store POS (Counter 1)',
             invoiceNumber,
             invoiceCreatedAt: new Date(),
@@ -413,6 +452,7 @@ export const posRouter = router({
             const updated = await tx.productVariant.updateMany({
               where: {
                 id: item.variantId,
+                productId: item.productId,
                 stockQty: { gte: item.quantity },
               },
               data: { stockQty: { decrement: item.quantity } },
@@ -490,7 +530,7 @@ export const posRouter = router({
       if (input.idempotencyKey) {
         try {
           await redis.set(
-            `pos:idempotency:${input.idempotencyKey}`,
+            `pos:idempotency:${ctx.user.id}:${input.idempotencyKey}`,
             JSON.stringify(response),
             'EX',
             86400,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Script from 'next/script';
@@ -11,9 +11,10 @@ import { ShippingForm } from '@/app/checkout/components/ShippingForm';
 import { PaymentOptions } from '@/app/checkout/components/PaymentOptions';
 import { OrderSummary } from '@/app/checkout/components/OrderSummary';
 import VaultOrderLoader from '@/components/loaders/VaultOrderLoader';
-import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
+
 
 export default function CheckoutPage() {
+  const attempt = useRef({ fingerprint: "", key: "" });
   const router = useRouter();
   const { isAuthenticated, isHydrated } = useAuth();
   
@@ -60,7 +61,11 @@ export default function CheckoutPage() {
   }, [addresses]);
 
   const verifyPayment = trpc.payment.verifyRazorpayPayment.useMutation({
-    onSuccess: () => {
+    onSuccess: (payment) => {
+      if (payment.review) {
+        setCheckoutError('Payment received. Your order needs a stock review. Please do not pay again.');
+        return;
+      }
       utils.cart.getCart.invalidate();
       router.push('/profile?tab=orders&success=true');
     },
@@ -76,7 +81,7 @@ export default function CheckoutPage() {
         // Initialize Razorpay
         const options = {
           key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'dummy_key_id',
-          amount: data.amount * 100,
+          amount: Math.round(data.amount * 100),
           currency: 'INR',
           name: 'Anmol Vastralay',
           description: 'Secure Checkout',
@@ -161,8 +166,9 @@ export default function CheckoutPage() {
     );
   }
 
+  const checkoutKey = JSON.stringify([cart.items.map((i: any) => [i.id, i.quantity, i.product.sellingPrice]), shippingAddress, paymentMethod, appliedCoupon?.code, deliveryCharge]);
   const subtotal = cart.items.reduce(
-    (total: number, item: any) => total + Number(item.product.netPrice) * item.quantity,
+    (total: number, item: any) => total + Number(item.product.sellingPrice) * item.quantity,
     0
   );
 
@@ -172,19 +178,28 @@ export default function CheckoutPage() {
       setCheckoutError('Shipping address is required');
       return;
     }
+    if (paymentMethod === 'RAZORPAY' && !(window as any).Razorpay) {
+      setCheckoutError('Payment service is still loading. Please retry in a moment.');
+      return;
+    }
     setCheckoutError('');
+    if (attempt.current.fingerprint !== checkoutKey) {
+      attempt.current = { fingerprint: checkoutKey, key: crypto.randomUUID() };
+    }
     createOrder.mutate({
       shippingAddress,
+      expectedAmountPaise: Math.round(grandTotal * 100),
+      idempotencyKey: attempt.current.key,
       paymentMethod,
       couponCode: appliedCoupon?.code || undefined,
     });
   };
 
-  const discountAmount = appliedCoupon ? (subtotal * (appliedCoupon.discountPercent / 100)) : 0;
+  const discountAmount = appliedCoupon ? Math.round(subtotal * appliedCoupon.discountPercent) / 100 : 0;
   const grandTotal = Math.max(0, subtotal - discountAmount) + deliveryCharge;
 
   return (
-    <div className="bg-gray-50 min-h-screen py-10">
+    <div className="bg-[#faf8f5] min-h-screen py-10">
       <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -194,13 +209,14 @@ export default function CheckoutPage() {
             <ArrowLeft className="mr-1 h-4 w-4" />
             Back to Cart
           </Link>
-          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Checkout</h1>
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#85142b]">02 / 02 · Delivery and payment</p>
+          <h1 className="mt-2 font-serif text-5xl">Checkout</h1>
         </div>
         
         <div className="lg:grid lg:grid-cols-12 lg:gap-x-8 lg:items-start">
           {/* Left Column: Form */}
           <div className="lg:col-span-7">
-            <form onSubmit={handleCheckoutSubmit} className="space-y-6">
+            <form id="checkout-form" onSubmit={handleCheckoutSubmit} className="space-y-6">
               
               <ShippingForm
                 addresses={addresses}
@@ -225,23 +241,6 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Submit Button (Mobile view) */}
-              <div className="lg:hidden">
-                <button
-                  type="submit"
-                  disabled={createOrder.isPending || verifyPayment.isPending}
-                  className="w-full flex justify-center items-center py-4 px-4 border border-transparent rounded-xl shadow-lg text-base font-bold text-white bg-[#85142b] hover:bg-[#6c1023] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#85142b] disabled:opacity-70 transition-all transform hover:-translate-y-0.5"
-                >
-                  {createOrder.isPending || verifyPayment.isPending ? (
-                    <DiyaButtonLoader text="Securing order..." />
-                  ) : (
-                    paymentMethod === 'COD'
-                      ? 'Confirm Order (COD)'
-                      : `Pay ₹${grandTotal.toFixed(2)} Securely`
-                  )}
-                </button>
-              </div>
-
             </form>
           </div>
 
@@ -250,13 +249,13 @@ export default function CheckoutPage() {
             <OrderSummary
               cart={cart}
               subtotal={subtotal}
-              handleCheckoutSubmit={handleCheckoutSubmit}
+              review={verifyPayment.data?.review}
               createOrder={createOrder}
               verifyPayment={verifyPayment}
               paymentMethod={paymentMethod}
               isMember={isMember}
               deliveryCharge={deliveryCharge}
-              planPrice={plan?.price ?? 1}
+              planPrice={plan?.price}
               couponCode={couponCode}
               setCouponCode={setCouponCode}
               appliedCoupon={appliedCoupon}

@@ -18,14 +18,14 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const initialSearchTerm = typeof params.q === 'string' ? params.q : '';
   
-  let initialData: any = null;
+  let initialData: { pages: unknown[]; pageParams: undefined[] } | undefined;
   let categories: any[] = [];
   try {
     const [products, cats] = await Promise.all([
       fetchPublicTrpc('product.list', { pageSize: 30, includeInactive: false, search: initialSearchTerm || undefined }),
       fetchPublicTrpc('category.list', { includeInactive: false })
     ]);
-    initialData = { pages: [products], pageParams: [undefined] };
+    if (products) initialData = { pages: [products], pageParams: [undefined] };
     categories = (cats as any[]) || [];
   } catch (e) {
     console.error('Failed to fetch initial collections data', e);

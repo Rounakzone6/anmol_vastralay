@@ -40,7 +40,7 @@ export default function RegisterPage() {
 
   const verifyOtpMutation = trpc.auth.verifyOtp.useMutation({
     onSuccess: (data) => {
-      setAuth(data.token, data.user);
+      setAuth(data.user);
       router.push('/');
     },
     onError: (err) => {
@@ -50,7 +50,7 @@ export default function RegisterPage() {
 
   const googleAuthMutation = trpc.auth.googleAuth.useMutation({
     onSuccess: (data) => {
-      setAuth(data.token, data.user);
+      setAuth(data.user);
       router.push('/');
     },
     onError: (err) => {

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useDebounce } from '@/hooks/use-debounce';
+import { ListPager } from '@/components/list-pager';
 import { PageHeader } from '@/components/page-header';
 import { Card, Select, Badge, Spinner, Input } from '@/components/ui';
 import { trpc } from '@/lib/trpc';
@@ -30,10 +31,12 @@ function OrdersContent() {
   const searchParams = useSearchParams();
   const highlightId = searchParams?.get('highlight');
 
+  const [reviewOnly, setReviewOnly] = useState(searchParams?.get('review') === '1');
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 500);
 
-  const { data: orders, isLoading, refetch } = trpc.order.adminGetOrders.useQuery();
+  const { data: orders, isLoading, isError, refetch } = trpc.order.adminGetOrders.useQuery({page, reviewOnly, search: debouncedSearch || highlightId || ''});
 
   useEffect(() => {
     if (highlightId && orders) {
@@ -48,16 +51,7 @@ function OrdersContent() {
     }
   }, [highlightId, orders]);
   
-  const filteredOrders = useMemo(() => {
-    if (!orders) return [];
-    if (!debouncedSearch) return orders;
-    const lowerSearch = debouncedSearch.toLowerCase();
-    return orders.filter((o: any) => 
-      o.id.toLowerCase().includes(lowerSearch) || 
-      (o.user?.name && o.user.name.toLowerCase().includes(lowerSearch)) ||
-      (o.user?.phone && o.user.phone.toLowerCase().includes(lowerSearch))
-    );
-  }, [orders, debouncedSearch]);
+  const filteredOrders = orders?.slice(0, 25) ?? [];
   
   const updateStatus = trpc.order.adminUpdateOrderStatus.useMutation({
     onSuccess: (data, variables) => {
@@ -86,15 +80,16 @@ function OrdersContent() {
           </div>
           <Input
             className="pl-10"
-            placeholder="Search orders by ID, name or phone…"
+            aria-label="Search orders" placeholder="Search orders by ID, name or phone…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            maxLength={150} onChange={(e) => { setPage(1); setSearch(e.target.value); }}
           />
         </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reviewOnly} onChange={event => {setReviewOnly(event.target.checked);setPage(1)}}/> Needs payment review</label>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ring-1 ring-slate-900/5 mt-4">
-        {isLoading ? (
+        {isError ? <button className="p-6 underline" onClick={() => refetch()}>Could not load orders. Retry</button> : isLoading ? (
           <div className="p-12 flex flex-col items-center justify-center text-slate-400">
             <Spinner size={32} className="mb-4" />
             <p className="text-sm font-medium">Loading orders...</p>
@@ -155,13 +150,14 @@ function OrdersContent() {
                       </button>
                     </td>
                     <td className="px-6 py-4 text-right whitespace-nowrap">
+                      {o.reconciliationNote && <p className="mb-2 max-w-64 whitespace-normal text-left text-xs font-semibold text-red-800">{o.reconciliationNote}</p>}
                       <Select
                         className={`inline-block w-auto py-1.5! pl-3! pr-8! text-xs! font-semibold border ${STATUS_STYLES[o.status as keyof typeof STATUS_STYLES] || 'bg-slate-50 text-slate-700'} rounded-full cursor-pointer transition-colors focus:ring-2 focus:ring-offset-1 focus:ring-slate-200`}
                         value={o.status}
                         onChange={(e) => {
                           updateStatus.mutate({ orderId: o.id, status: e.target.value as any });
                         }}
-                        disabled={updateStatus.isPending}
+                        disabled={updateStatus.isPending || !!o.reconciliationNote}
                       >
                         {(() => {
                           const orderLevels = { PENDING: 0, PROCESSING: 1, SHIPPED: 2, DELIVERED: 3, CANCELLED: 99 };
@@ -186,6 +182,7 @@ function OrdersContent() {
           </div>
         )}
       </div>
+      <ListPager page={page} setPage={setPage} hasMore={(orders?.length ?? 0) > 25} loading={isLoading} />
     </div>
   );
 }

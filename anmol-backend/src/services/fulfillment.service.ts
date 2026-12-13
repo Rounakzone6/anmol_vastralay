@@ -1,0 +1,55 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { PrismaService } from './prisma.service';
+import { NotificationQueueService } from './notification-queue.service';
+import { CartService } from './cart.service';
+
+@Injectable()
+export class FulfillmentService {
+  private readonly logger = new Logger(FulfillmentService.name);
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly queue: NotificationQueueService,
+    private readonly cart: CartService,
+  ) {}
+
+  // The order flag is committed with stock. Queue outages must not reverse a sale.
+  @Cron('*/30 * * * * *')
+  async retryPending() {
+    const pending = await this.prisma.$primary().order.findMany({
+      where: { fulfillmentPending: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+      take: 50,
+    });
+    for (const order of pending) await this.publish(order.id);
+  }
+
+  async publish(orderId: string) {
+    try {
+      const order = await this.prisma.$primary().order.findUnique({
+        where: { id: orderId },
+        include: { items: true, user: { select: { phone: true } } },
+      });
+      if (!order?.fulfillmentPending) return;
+      if (order.status !== 'CANCELLED' && !order.reconciliationNote) {
+        await this.cart.consume(order.userId, order.items, orderId);
+        await this.queue.enqueueOrderEmail({ orderId });
+        await this.queue.enqueueOrderWhatsApp({
+          orderId,
+          userId: order.userId,
+          amount: Number(order.totalAmount),
+          phone: order.user.phone,
+        });
+        if (order.status === 'PROCESSING')
+          await this.queue.enqueueDeliveryAssignment({ orderId });
+      }
+      await this.prisma.order.updateMany({
+        where: { id: orderId, fulfillmentPending: true },
+        data: { fulfillmentPending: false },
+      });
+    } catch {
+      this.logger.warn('Fulfillment pending for order ' + orderId);
+    }
+  }
+}

@@ -5,7 +5,8 @@ const publicPaths = ['/login'];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const token = request.cookies.get('admin_token')?.value;
+  if (pathname.startsWith('/api/')) return NextResponse.next();
+  const token = request.cookies.get('anmol_staff')?.value;
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
 
   if (pathname === '/') {

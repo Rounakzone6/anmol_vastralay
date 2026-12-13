@@ -27,12 +27,15 @@ export default function DashboardPage() {
     retry: false,
   });
 
-  const onlinePayments = payments?.filter((p: { paymentMethod: string | null }) => p.paymentMethod !== 'COD') ?? [];
+  const onlinePayments = payments?.filter(p => p.paymentMethod === 'RAZORPAY' && p.status === 'COMPLETED') ?? [];
   const totalOnlineAmount = onlinePayments.reduce((sum: number, p: { amount: string | number }) => sum + Number(p.amount), 0);
 
   return (
     <div className="pb-12 max-w-7xl mx-auto">
       <SareeBanner />
+      {orders?.some(o => o.reconciliationNote) && <a href="/orders?review=1" className="mb-5 block rounded-lg border border-amber-300 bg-amber-50 p-4 font-semibold text-amber-950">
+        {orders.filter(o => o.reconciliationNote).length} paid orders need review · Open orders
+      </a>}
 
       <DashboardStats
         categoriesCount={stats?.categoriesCount ?? '—'}

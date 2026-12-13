@@ -1,4 +1,4 @@
-import { withProductPricing } from '../utils/pricing';
+import { withProductPricing, computeSellingPrice } from '../utils/pricing';
 import crypto from 'crypto';
 
 describe('Security, Authorization & Pricing Verification Suite', () => {
@@ -48,15 +48,9 @@ describe('Security, Authorization & Pricing Verification Suite', () => {
   });
 
   describe('Authoritative Pricing & Discount Calculations (Audit Item 16 & 89)', () => {
-    function computeItemSellingPrice(
-      netPrice: any,
-      discountPercent: any,
-    ): number {
-      const net = Number(netPrice);
-      const discount = Number(discountPercent || 0);
-      if (discount <= 0) return Math.round(net * 100) / 100;
-      return Math.round(net * (1 - discount / 100) * 100) / 100;
-    }
+    it('rounds a half-paise once at the unit level', () => {
+      expect(computeSellingPrice(2.01, 50)).toBe(1.01);
+    });
 
     it('should calculate identical 20% discounted price across storefront and server checkout', () => {
       const rawProduct = {
@@ -65,7 +59,7 @@ describe('Security, Authorization & Pricing Verification Suite', () => {
       };
 
       const storefrontPriced = withProductPricing(rawProduct);
-      const checkoutCalculated = computeItemSellingPrice(
+      const checkoutCalculated = computeSellingPrice(
         rawProduct.netPrice,
         rawProduct.discountPercent,
       );
@@ -81,7 +75,7 @@ describe('Security, Authorization & Pricing Verification Suite', () => {
         discountPercent: 15,
       };
 
-      const sellingPrice = computeItemSellingPrice(
+      const sellingPrice = computeSellingPrice(
         product.netPrice,
         product.discountPercent,
       );
@@ -90,9 +84,9 @@ describe('Security, Authorization & Pricing Verification Suite', () => {
     });
 
     it('should preserve original netPrice when discountPercent is 0 or undefined', () => {
-      expect(computeItemSellingPrice(1500, 0)).toBe(1500);
-      expect(computeItemSellingPrice(1500, undefined)).toBe(1500);
-      expect(computeItemSellingPrice(1500, null)).toBe(1500);
+      expect(computeSellingPrice(1500, 0)).toBe(1500);
+      expect(computeSellingPrice(1500, undefined)).toBe(1500);
+      expect(computeSellingPrice(1500, null)).toBe(1500);
     });
   });
 

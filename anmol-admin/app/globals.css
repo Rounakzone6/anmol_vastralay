@@ -15,6 +15,50 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+@theme {
+  --color-violet-50: #fff5f5;
+  --color-violet-100: #fee6e8;
+  --color-violet-200: #f4c4cc;
+  --color-violet-300: #eb9aaa;
+  --color-violet-400: #d86984;
+  --color-violet-500: #ae3352;
+  --color-violet-600: #85142b;
+  --color-violet-700: #691125;
+  --color-violet-800: #521323;
+  --color-violet-900: #3a0e19;
+  --radius-xl: .625rem;
+  --radius-2xl: .75rem;
+  --radius-3xl: 1rem;
+}
+body { font-variant-numeric: tabular-nums; }
+main { min-width: 0; }
+table { width: 100%; border-collapse: collapse; }
+thead th { background: #f6f7f9; color: #485264; font-size: .75rem; font-weight: 600; }
+tbody tr { border-bottom: 1px solid #edf0f4; }
+tbody tr:focus-within, tbody tr:hover { background: #fff8f8; }
+[role=dialog] { max-height: 92dvh; overflow: auto; }
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #a12d49;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+:where(button:enabled, select, summary) { cursor: pointer; }
+:where(button, a, input, textarea, select) { touch-action: manipulation; }
+:where(button:disabled) { cursor: not-allowed; }
+:where(input, textarea, select) { accent-color: #85142b; }
+@media (max-width: 767px) {
+  input:not([type=checkbox], [type=radio]), textarea, select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

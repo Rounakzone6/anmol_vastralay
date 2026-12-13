@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
 export const CreateOrderSchema = z.object({
-  shippingAddress: z.string(),
+  shippingAddress: z.string().trim().min(1).max(2000),
+  expectedAmountPaise: z.number().int().nonnegative().optional(),
   paymentMethod: z.enum(['COD', 'RAZORPAY']),
   couponCode: z.string().optional(),
-  idempotencyKey: z.string().optional(),
+  idempotencyKey: z.string().max(128).optional(),
 });
 
 export const ValidateCouponSchema = z.object({

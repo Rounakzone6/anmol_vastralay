@@ -41,7 +41,7 @@ export function ProductPricing({
 
         <div className="space-y-6 relative z-10">
           <div>
-            <Label className="text-sm font-semibold text-slate-700 mb-2 block">Net Price (₹)</Label>
+            <Label className="text-sm font-semibold text-slate-700 mb-2 block">Price before discount (₹)</Label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                 <span className="text-slate-500 font-bold">₹</span>

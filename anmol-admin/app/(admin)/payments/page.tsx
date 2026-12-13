@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { ListPager } from '@/components/list-pager';
 import { PageHeader } from '@/components/page-header';
 import { useDebounce } from '@/hooks/use-debounce';
 import { Badge, Spinner, Input } from '@/components/ui';
@@ -15,14 +16,17 @@ const STATUS_VARIANTS: Record<string, "success" | "warning" | "danger" | "info" 
 };
 
 function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
   if (!payment) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-      <div 
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" 
-        onClick={onClose} 
-      />
+    <dialog ref={dialog} onCancel={onClose} aria-label="Transaction details" className="m-auto w-[min(92vw,32rem)] max-h-[90dvh] rounded-xl backdrop:bg-slate-900/40">
+
       <div className="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden ring-1 ring-slate-900/5 animate-in fade-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -30,7 +34,7 @@ function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () =
             Transaction Details
           </h3>
           <button 
-            onClick={onClose}
+            aria-label="Close details" onClick={onClose}
             className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
           >
             <X className="h-5 w-5" />
@@ -109,28 +113,19 @@ function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () =
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
 export default function PaymentsPage() {
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 500);
 
-  const { data: payments, isLoading } = trpc.payment.adminGetPayments.useQuery();
+  const { data: payments, isLoading, isError, refetch } = trpc.payment.adminGetPayments.useQuery({page, search: debouncedSearch});
   const [selectedPayment, setSelectedPayment] = useState<any>(null);
 
-  const filteredOnlinePayments = useMemo(() => {
-    const onlinePayments = payments?.filter(p => p.transactionId && p.paymentMethod !== 'COD') || [];
-    if (!debouncedSearch) return onlinePayments;
-    const lowerSearch = debouncedSearch.toLowerCase();
-    return onlinePayments.filter((p: any) => 
-      (p.transactionId && p.transactionId.toLowerCase().includes(lowerSearch)) ||
-      (p.orderId && p.orderId.toLowerCase().includes(lowerSearch)) ||
-      (p.user?.name && p.user.name.toLowerCase().includes(lowerSearch)) ||
-      (p.user?.phone && p.user.phone.toLowerCase().includes(lowerSearch))
-    );
-  }, [payments, debouncedSearch]);
+  const filteredOnlinePayments = payments?.slice(0, 25) ?? [];
 
   return (
     <div className="pb-12">
@@ -148,13 +143,13 @@ export default function PaymentsPage() {
             className="pl-10"
             placeholder="Search by transaction ID, order ID, or customer…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            maxLength={150} onChange={(e) => { setPage(1); setSearch(e.target.value); }}
           />
         </div>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ring-1 ring-slate-900/5 mt-4">
-        {isLoading ? (
+        {isError ? <button className="p-6 underline" onClick={() => refetch()}>Could not load payments. Retry</button> : isLoading ? (
           <div className="p-12 flex flex-col items-center justify-center text-slate-400">
             <Spinner size={32} className="mb-4" />
             <p className="text-sm font-medium">Loading payments...</p>
@@ -218,6 +213,7 @@ export default function PaymentsPage() {
           </div>
         )}
       </div>
+      <ListPager page={page} setPage={setPage} hasMore={(payments?.length ?? 0) > 25} loading={isLoading} />
 
       {selectedPayment && (
         <PaymentDetailsModal 

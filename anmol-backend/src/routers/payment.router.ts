@@ -1,3 +1,4 @@
+import { StaffList } from '@backend/models/staff-list';
 import {
   protectedProcedure,
   router,
@@ -10,9 +11,11 @@ export const paymentRouter = router({
     return ctx.services.payment.getPaymentHistory(ctx.user.id);
   }),
 
-  adminGetPayments: staffProcedure.query(async ({ ctx }) => {
-    return ctx.services.payment.adminGetPayments();
-  }),
+  adminGetPayments: staffProcedure
+    .input(StaffList)
+    .query(async ({ ctx, input }) => {
+      return ctx.services.payment.adminGetPayments(input);
+    }),
 
   verifyRazorpayPayment: protectedProcedure
     .input(VerifyRazorpayPaymentSchema)

@@ -8,7 +8,7 @@ import { SilkSpindleScrollLoader } from '@/components/loaders/SilkLoomLoader';
 
 export default function CollectionsClient({ 
   initialSearchTerm = '',
-  initialData = null,
+  initialData = undefined,
   initialCategories = [],
 }: { 
   initialSearchTerm?: string;
@@ -28,13 +28,14 @@ export default function CollectionsClient({
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const { data: categoriesData } = trpc.category.list.useQuery({ includeInactive: false }, { initialData: initialCategories });
+  const { data: categoriesData } = trpc.category.list.useQuery({ includeInactive: false }, { initialData: initialCategories.length ? initialCategories : undefined });
   const categories: any[] = categoriesData || initialCategories || [];
 
   const {
     data,
     isLoading,
     error,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -252,8 +253,9 @@ export default function CollectionsClient({
               ))}
             </div>
           ) : error ? (
-            <div className="flex min-h-[40vh] items-center justify-center">
-              <p className="text-red-500 text-lg">Error loading products. Please try again.</p>
+            <div role="alert" className="flex min-h-[40vh] flex-col items-center justify-center gap-4">
+              <p className="text-stone-800">We couldn’t load this collection.</p>
+              <button className="rounded-md bg-[#85142b] px-6 py-3 text-white" onClick={() => refetch()}>Try again</button>
             </div>
           ) : products.length === 0 ? (
             <div className="flex flex-col items-center justify-center min-h-[50vh] text-center py-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
@@ -300,7 +302,7 @@ export default function CollectionsClient({
               {/* Infinite scroll trigger */}
               {hasNextPage && (
                 <div ref={loadMoreRef} className="col-span-full mt-12 flex justify-center items-center">
-                  {isFetchingNextPage && <SilkSpindleScrollLoader />}
+                  {isFetchingNextPage ? <SilkSpindleScrollLoader /> : <button className="rounded-md border border-[#85142b] px-5 py-3 text-[#85142b]" onClick={() => fetchNextPage()}>Show more products</button>}
                 </div>
               )}
 

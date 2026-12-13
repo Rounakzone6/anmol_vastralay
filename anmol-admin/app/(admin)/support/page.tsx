@@ -84,7 +84,7 @@ export default function SupportPage() {
                 >
                   <div className="flex justify-between items-start mb-2">
                     <span className="font-semibold text-slate-900 truncate pr-2">
-                      {t.user.name || t.user.phone || 'Unknown'}
+                      {t.subject || t.user?.name || t.user?.phone || 'Guest'}
                     </span>
                     {getStatusBadge(t.status)}
                   </div>
@@ -116,7 +116,7 @@ export default function SupportPage() {
               {/* Header */}
               <div className="p-4 border-b border-slate-100 bg-white flex justify-between items-center z-10 shadow-sm">
                 <div>
-                  <h3 className="font-semibold text-lg text-slate-900">{ticketDetails.user.name || ticketDetails.user.phone}</h3>
+                  <h3 className="font-semibold text-lg text-slate-900">{ticketDetails.subject || ticketDetails.user?.name || ticketDetails.user?.phone}</h3>
                   <p className="text-sm text-slate-500">Subject: {ticketDetails.subject}</p>
                 </div>
                 {ticketDetails.status !== 'RESOLVED' && (
@@ -165,7 +165,9 @@ export default function SupportPage() {
               </div>
 
               {/* Input Area */}
-              {ticketDetails.status !== 'RESOLVED' ? (
+              {ticketDetails.contactEmail && ticketDetails.status !== 'RESOLVED' ? (
+                <a className="p-4 text-[#85142b] underline break-all" href={'mailto:' + encodeURIComponent(ticketDetails.contactEmail).replace('%40','@')}>Reply by email to {ticketDetails.contactEmail}</a>
+              ) : ticketDetails.status !== 'RESOLVED' ? (
                 <div className="p-4 border-t border-slate-200 bg-white">
                   <div className="flex gap-2">
                     <Input 

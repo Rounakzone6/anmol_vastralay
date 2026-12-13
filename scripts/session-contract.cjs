@@ -1,0 +1,49 @@
+// Run with node --test scripts/session-contract.cjs after installing both web apps.
+// Execute the real Next route handlers with a local, stubbed tRPC upstream.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const path = require('node:path');
+const fs = require('node:fs');
+
+for (const app of ['anmol-admin', 'anmol-frontend']) {
+  test(app + ' session boundary', async t => {
+    const file = path.resolve(__dirname, '..', app, 'app/api/trpc/[procedure]/route.ts');
+    const local = createRequire(file);
+    const ts = local('typescript');
+    const { NextRequest } = local('next/server');
+    const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    });
+    const routes = {};
+    new Function('require', 'exports', outputText)(local, routes);
+    const origin = 'https://store.example';
+    const admin = app === 'anmol-admin';
+    const cookie = admin ? 'anmol_staff' : 'anmol_shop';
+    const role = admin ? 'STAFF' : 'CUSTOMER';
+    let received;
+    const upstream = t.mock.method(globalThis, 'fetch', async (_, init) => {
+      received = init.headers.Authorization;
+      return Response.json([{result: {data: {token:'session-value', user:{role}}}}]);
+    });
+    const call = (procedure, from = origin, method = 'POST') =>
+      routes[method](new NextRequest(origin + '/api/trpc/' + procedure + '?batch=1', {
+        method, headers: { origin: from, cookie: cookie + '=session-value' },
+        body: method === 'POST' ? '{}' : undefined,
+      }), {params: Promise.resolve({procedure})});
+    assert.equal((await call('auth.verifyOtp', 'https://other.example')).status, 403);
+    assert.equal(upstream.mock.callCount(), 0);
+    const response = await call('auth.verifyOtp');
+    assert.equal(received, 'Bearer session-value');
+    assert.equal((await response.json())[0].result.data.token, undefined);
+    assert.equal(response.cookies.get(cookie).value, 'session-value');
+    assert.match(response.headers.get('set-cookie'), /HttpOnly/i);
+    assert.match(response.headers.get('set-cookie'), /Secure/i);
+    assert.equal((await call('logout')).cookies.get(cookie).maxAge, 0);
+    if (admin) {
+      upstream.mock.mockImplementation(async () =>
+        Response.json([{result:{data:{token:'customer', user:{role:'CUSTOMER'}}}}]));
+      assert.equal((await call('auth.verifyOtp')).cookies.has(cookie), false);
+    }
+  });
+}

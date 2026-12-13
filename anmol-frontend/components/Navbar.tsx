@@ -88,7 +88,7 @@ const Navbar = () => {
       <AnnouncementBar />
 
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
-        <div className="flex h-20 items-center justify-between gap-4">
+        <div className="flex h-16 lg:h-20 items-center justify-between gap-4">
           
           {/* Logo Section */}
           <div className="shrink-0 flex items-center">
@@ -107,8 +107,8 @@ const Navbar = () => {
                 <span className="font-serif-luxury text-xl font-bold tracking-tight text-[#85142b] sm:text-2xl group-hover:text-[#6c1023] transition-colors leading-none">
                   अनमोल वस्त्रालय
                 </span>
-                <span className="text-[10px] font-bold tracking-widest text-[#c59b27] uppercase mt-1">
-                  Royal Ethnic Luxury
+                <span className="text-[10px] font-bold tracking-widest text-[#795522] uppercase mt-1">
+                  Anmol Vastralay
                 </span>
               </div>
             </Link>

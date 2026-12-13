@@ -38,7 +38,7 @@ const links = [
   { href: '/support', label: 'Support (Helpdesk)', icon: Headset },
   { href: '/categories', label: 'Categories', icon: Tags },
   { href: '/products', label: 'Products', icon: Package },
-  { href: '/banners', label: 'Banners', icon: ImageIcon },
+  { href: '/banners', label: 'Banners', icon: ImageIcon, adminOnly: true },
   { href: '/pos', label: 'POS Billing', icon: CreditCard },
   { href: '/delivery-persons', label: 'Delivery', icon: Truck, adminOnly: true },
   { href: '/staff', label: 'Staff', icon: ShieldCheck, adminOnly: true },
@@ -48,15 +48,17 @@ const links = [
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? '/';
   const logout = useLogout();
-  const { data: user } = trpc.auth.me.useQuery();
+  const { data: user, isPending, error, refetch } = trpc.auth.me.useQuery(undefined, { retry: false });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  if (isPending) return <p role="status" className="p-10">Checking staff access…</p>;
+  if (error || !user || !['ADMIN','STAFF'].includes(user.role)) return <div className="p-10 space-y-4"><p>Staff access could not be confirmed.</p><button className="underline" onClick={() => refetch()}>Retry</button> <button className="underline" onClick={logout}>Sign in again</button></div>;
   const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
   const SidebarContent = () => (
     <>
-      <div className="px-6 py-8">
+      <div className="px-5 py-5"><Link href="/dashboard" className="mb-4 block text-lg font-bold tracking-tight text-violet-700">Anmol Vastralay</Link>
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700 font-bold">
             {user?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || user?.phone?.[0]}
@@ -68,27 +70,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1.5 px-4 pb-4 overflow-y-auto">
-        <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Menu</p>
+      <nav aria-label="Store operations" className="flex flex-1 flex-col gap-1 px-4 pb-4 overflow-y-auto">
+
         {links
           .filter((l) => !l.adminOnly || user?.role === 'ADMIN')
           .map((link) => {
             const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
             const Icon = link.icon;
             return (
+              <div key={link.href}>
+                {['/dashboard','/orders','/categories','/pos','/staff'].includes(link.href) && <p className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+                  {({'/dashboard':'Overview','/orders':'Sales and customers','/categories':'Catalogue','/pos':'Operations','/staff':'Settings'} as Record<string,string>)[link.href]}
+                </p>}
               <Link
-                key={link.href}
+                aria-current={active ? 'page' : undefined}
                 href={link.href}
                 onClick={closeMobileMenu}
                 className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
                   active
-                    ? 'bg-violet-600 text-white shadow-md shadow-violet-200'
+                    ? 'bg-violet-600 text-white'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
                 <Icon size={18} className={active ? 'text-white' : 'text-slate-400 group-hover:text-slate-600 transition-colors'} />
                 {link.label}
               </Link>
+              </div>
             );
           })}
       </nav>

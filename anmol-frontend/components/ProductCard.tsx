@@ -1,5 +1,6 @@
 'use client';
 
+import { useSavedProduct } from '@/lib/wishlist';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useState } from 'react';
@@ -10,6 +11,7 @@ interface Product {
   slug?: string;
   name: string;
   netPrice: number | string;
+  sellingPrice?: number | string;
   mrp?: number | string;
   discountPercent?: number | string;
   images: { url: string; altText?: string }[];
@@ -27,13 +29,13 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product, index = 0 }: ProductCardProps) {
-  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useSavedProduct(product.id);
   const [isHovered, setIsHovered] = useState(false);
 
-  const netPrice = Number(product.netPrice || 0);
+  const netPrice = Number(product.sellingPrice ?? product.netPrice);
   const discountPct = Number(product.discountPercent || 0);
   const mrp = discountPct > 0
-    ? Number(product.mrp || Math.round(netPrice * (1 + discountPct / 100)))
+    ? Number(product.netPrice)
     : null;
   const savings = mrp ? mrp - netPrice : 0;
 
@@ -59,7 +61,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
 
   return (
     <article
-      className="group relative flex flex-col w-full bg-white rounded-2xl overflow-hidden border border-[#e8ded1]/80 hover:border-[#c59b27]/60 shadow-xs hover:shadow-xl transition-all duration-500 ease-out"
+      className="group relative flex flex-col w-full overflow-hidden rounded-lg border border-[#e8ded1] bg-white transition-colors hover:border-[#85142b]"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -118,7 +120,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
 
         {/* Wishlist Button */}
         <button
-          onClick={toggleWishlist}
+          aria-pressed={isWishlisted} onClick={toggleWishlist}
           aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
           className={`absolute top-2.5 right-2.5 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-300 shadow-md backdrop-blur-md cursor-pointer ${
             isWishlisted
@@ -144,18 +146,15 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
       <div className="flex flex-col flex-1 p-3.5 sm:p-4 bg-white">
         {/* Category & Rating */}
         <div className="flex items-center justify-between gap-2 mb-1.5">
-          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#c59b27] line-clamp-1">
+          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#805a17] line-clamp-1">
             {product.category?.name || product.brand || 'Ethnic Wear'}
           </span>
-          <div className="flex items-center gap-1 text-[11px] text-amber-500 font-semibold">
-            <Star size={12} fill="currentColor" />
-            <span>4.9</span>
-          </div>
+          {!!product.reviewCount && product.averageRating != null && <span className="flex items-center gap-1 text-xs text-stone-700"><Star size={12}/>{product.averageRating.toFixed(1)}</span>}
         </div>
 
         {/* Product Name */}
         <Link href={href} className="group-hover:text-[#85142b] transition-colors mb-2">
-          <h3 className="font-serif-luxury text-sm sm:text-base font-semibold text-[#1c1417] leading-snug line-clamp-2">
+          <h3 className="font-serif-luxury text-lg sm:text-xl font-semibold text-[#1c1417] leading-snug line-clamp-2">
             {product.name}
           </h3>
         </Link>

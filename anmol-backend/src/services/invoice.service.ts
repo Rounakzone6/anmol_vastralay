@@ -75,6 +75,8 @@ export class InvoiceService {
       id: string;
       createdAt: Date;
       totalAmount: unknown;
+      deliveryFee: unknown;
+      discountAmount: unknown;
       shippingAddress: string;
       user: { name: string | null; email: string | null; phone: string | null };
       items: Array<{
@@ -135,7 +137,7 @@ export class InvoiceService {
             document.y,
             { continued: true },
           )
-          .text(`₹${(Number(item.price) * item.quantity).toFixed(2)}`, {
+          .text(`INR ${(Number(item.price) * item.quantity).toFixed(2)}`, {
             align: 'right',
           });
       });
@@ -146,9 +148,21 @@ export class InvoiceService {
         .lineTo(547, document.y)
         .stroke()
         .moveDown();
+      if (Number(order.discountAmount) > 0)
+        document
+          .fontSize(10)
+          .text('Discount: -INR ' + Number(order.discountAmount).toFixed(2), {
+            align: 'right',
+          });
+      if (order.deliveryFee != null)
+        document
+          .fontSize(10)
+          .text('Delivery: INR ' + Number(order.deliveryFee).toFixed(2), {
+            align: 'right',
+          });
       document
         .fontSize(13)
-        .text(`Total: ₹${Number(order.totalAmount).toFixed(2)}`, {
+        .text(`Total: INR ${Number(order.totalAmount).toFixed(2)}`, {
           align: 'right',
         });
       const payment = order.payments[0];

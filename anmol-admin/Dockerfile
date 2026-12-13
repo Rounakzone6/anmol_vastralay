@@ -1,18 +1,17 @@
 # Build stage
 FROM node:22-alpine AS builder
 
-WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies
+WORKDIR /repo/anmol-backend
+COPY anmol-backend/package*.json ./
 RUN npm ci
+COPY anmol-backend/prisma ./prisma
+COPY anmol-backend/src ./src
+RUN npx prisma generate --schema=prisma/schema.prisma
 
-# Copy source code
-COPY . .
-
-# Build the application
+WORKDIR /repo/anmol-admin
+COPY anmol-admin/package*.json ./
+RUN npm ci
+COPY anmol-admin/ ./
 RUN npm run build
 
 # Runtime stage
@@ -21,15 +20,15 @@ FROM node:22-alpine
 WORKDIR /app
 
 # Copy package files
-COPY package*.json ./
+COPY anmol-admin/package*.json ./
 
 # Install production dependencies only
 RUN npm ci --only=production
 
 # Copy built application from builder
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/next.config.js ./next.config.js
+COPY --from=builder /repo/anmol-admin/.next ./.next
+COPY --from=builder /repo/anmol-admin/public ./public
+COPY --from=builder /repo/anmol-admin/next.config.js ./next.config.js
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001

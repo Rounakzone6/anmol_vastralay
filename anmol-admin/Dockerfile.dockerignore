@@ -1,0 +1,12 @@
+**
+!anmol-admin/
+!anmol-admin/**
+!anmol-backend/
+!anmol-backend/package*.json
+!anmol-backend/prisma/**
+!anmol-backend/src/**
+**/node_modules
+**/.next
+**/.env*
+**/*.tsbuildinfo
+**/.git

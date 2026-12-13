@@ -1,10 +1,9 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { trpc } from '@/lib/trpc';
-import { useCallback, useEffect, useState } from 'react';
-import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 export type AuthUserData = {
   id: string;
@@ -15,69 +14,36 @@ export type AuthUserData = {
   gender: string | null;
   emailVerified: boolean;
   phoneVerified: boolean;
-  role: string;
+  role: 'ADMIN' | 'STAFF' | 'CUSTOMER';
 };
 
-interface AuthState {
-  token: string | null;
-  user: AuthUserData | null;
-  isAuthenticated: boolean;
-  setLogin: (token: string, user?: AuthUserData) => void;
-  setLogout: () => void;
-  updateUser: (user: AuthUserData) => void;
-}
-
-const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      token: null,
-      user: null,
-      isAuthenticated: false,
-      setLogin: (token, user) => set({ token, user: user || null, isAuthenticated: true }),
-      setLogout: () => set({ token: null, user: null, isAuthenticated: false }),
-      updateUser: (user) => set({ user }),
-    }),
-    {
-      name: 'anmol-auth-storage', // unique name
-      storage: createJSONStorage(() => localStorage),
-    }
-  )
-);
-
 export function useAuth() {
-  const router = useRouter();
+  const cache = useQueryClient();
   const utils = trpc.useUtils();
-  const store = useAuthStore();
-  
-  // Handle hydration to prevent hydration mismatch errors
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
+    localStorage.removeItem('anmol_token');
+    localStorage.removeItem('anmol-auth-storage');
     setHydrated(true);
   }, []);
-
-  const login = useCallback((token: string, userData?: AuthUserData) => {
-    store.setLogin(token, userData);
-    localStorage.setItem('anmol_token', token); // For trpc headers backwards compatibility
-    utils.invalidate();
-  }, [store, utils]);
-
-  const logout = useCallback(() => {
-    store.setLogout();
-    localStorage.removeItem('anmol_token');
-    utils.invalidate();
-    router.push('/');
-  }, [store, utils, router]);
-
-  const updateUser = useCallback((userData: AuthUserData) => {
-    store.updateUser(userData);
-  }, [store]);
-
+  const me = trpc.auth.me.useQuery(undefined, { enabled: hydrated, retry: false, staleTime: 60000, refetchOnMount: false });
+  function login(user: AuthUserData) {
+    utils.auth.me.setData(undefined, user);
+    void utils.invalidate();
+  }
+  async function logout() {
+    try {
+      const response = await fetch('/api/trpc/logout', {method: 'POST'});
+      if (!response.ok) throw new Error();
+      cache.clear();
+      window.location.replace('/');
+    } catch { toast.error('Sign out failed. Please retry.'); }
+  }
   return {
-    isAuthenticated: hydrated ? store.isAuthenticated : false,
-    user: hydrated ? store.user : null,
-    isHydrated: hydrated,
-    login,
-    logout,
-    updateUser,
+    isAuthenticated: hydrated && !!me.data && !me.error,
+    user: hydrated ? me.data ?? null : null,
+    isHydrated: hydrated && !me.isPending,
+    login, logout,
+    updateUser: (user: AuthUserData) => utils.auth.me.setData(undefined, user),
   };
 }

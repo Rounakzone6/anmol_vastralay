@@ -9,6 +9,8 @@ export class NotificationQueueService {
   async enqueueOrderEmail(data: { orderId: string }) {
     await this.notificationQueue.add('order-email', data, {
       priority: 1,
+      jobId: 'email-' + data.orderId,
+      removeOnComplete: { age: 604800 },
     });
   }
 
@@ -20,6 +22,8 @@ export class NotificationQueueService {
   }) {
     await this.notificationQueue.add('order-whatsapp', data, {
       priority: 2,
+      jobId: 'whatsapp-' + data.orderId,
+      removeOnComplete: { age: 604800 },
     });
   }
 

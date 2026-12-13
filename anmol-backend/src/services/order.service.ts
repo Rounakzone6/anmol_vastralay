@@ -1,26 +1,18 @@
+import { pageOptions, type StaffListInput } from '@backend/models/staff-list';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import Razorpay from 'razorpay';
-import { redis } from '@backend/config/redis.config';
+import { FulfillmentService } from './fulfillment.service';
+import { createHash } from 'node:crypto';
 import {
   CreateOrderSchema,
   UpdateOrderStatusSchema,
 } from '@backend/models/order.model';
-import { WhatsappService } from '@backend/services/whatsapp.service';
-import { WhatsappWebService } from '@backend/services/whatsapp-web.service';
 import { InvoiceService } from '@backend/services/invoice.service';
 import { CartService } from '@backend/services/cart.service';
-import { NotificationQueueService } from '@backend/services/notification-queue.service';
-
-function computeItemSellingPrice(netPrice: any, discountPercent: any): number {
-  const net = Number(netPrice);
-  const discount = Number(discountPercent || 0);
-  if (discount <= 0) return Math.round(net * 100) / 100;
-  return Math.round(net * (1 - discount / 100) * 100) / 100;
-}
 
 @Injectable()
 export class OrderService {
@@ -29,12 +21,10 @@ export class OrderService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly whatsappService: WhatsappService,
-    private readonly whatsappWebService: WhatsappWebService,
     private readonly invoiceService: InvoiceService,
     private readonly eventEmitter: EventEmitter2,
     private readonly cartService: CartService,
-    private readonly notificationQueue: NotificationQueueService,
+    private readonly fulfillment: FulfillmentService,
   ) {
     this.razorpay = new Razorpay({
       key_id: process.env.RAZORPAY_KEY_ID || 'dummy_key_id',
@@ -43,19 +33,47 @@ export class OrderService {
   }
 
   async createOrder(userId: string, input: z.infer<typeof CreateOrderSchema>) {
-    // 0. Idempotency Check
-    const idempotencyKey = input.idempotencyKey?.trim();
-    if (idempotencyKey) {
-      try {
-        const cached = await redis.get(
-          `order:idempotency:${userId}:${idempotencyKey}`,
-        );
-        if (cached) {
-          return JSON.parse(cached);
+    const checkoutKey = input.idempotencyKey
+      ? createHash('sha256')
+          .update(JSON.stringify([userId, input.idempotencyKey]))
+          .digest('hex')
+      : null;
+    if (checkoutKey) {
+      const prior = await this.prisma.$primary().order.findUnique({
+        where: { checkoutKey },
+        include: { payments: true },
+      });
+      if (prior) {
+        const payment = prior.payments[0];
+        if (
+          prior.status === 'CANCELLED' ||
+          payment?.paymentMethod !== input.paymentMethod ||
+          (input.expectedAmountPaise !== undefined &&
+            Math.round(Number(prior.totalAmount) * 100) !==
+              input.expectedAmountPaise)
+        ) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: 'Review your previous order before retrying.',
+          });
         }
-      } catch {}
+        if (
+          input.paymentMethod === 'RAZORPAY' &&
+          (!payment.gatewayOrderId || payment.status === 'COMPLETED')
+        ) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: 'Check your order status before paying again.',
+          });
+        }
+        return {
+          orderId: prior.id,
+          method: input.paymentMethod,
+          amount: Number(prior.totalAmount),
+          razorpayOrderId: payment.gatewayOrderId,
+        };
+      }
     }
-
     // 1. Get user cart from Redis via CartService
     const cart = await this.cartService.getCart(userId);
 
@@ -63,29 +81,23 @@ export class OrderService {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cart is empty' });
     }
 
-    // 2. Calculate total amount and verify stock availability on Primary DB (CP Consistency)
+    // CartService hydrates all variants in one primary read. Guard writes again below.
     let totalAmount = 0;
     for (const item of cart.items) {
-      if (item.variantId) {
-        const variant = await this.prisma.$primary().productVariant.findUnique({
-          where: { id: item.variantId },
-          select: { stockQty: true, product: { select: { name: true } } },
+      if (
+        !item.product.isActive ||
+        (item.requiresVariant && !item.variant) ||
+        (item.variantId && !item.variant) ||
+        (item.variant && item.variant.stockQty < item.quantity)
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Review availability in your bag for ' + item.product.name,
         });
-        if (!variant || variant.stockQty < item.quantity) {
-          throw new TRPCError({
-            code: 'BAD_REQUEST',
-            message: `Insufficient stock for "${variant?.product?.name || 'Item'}". Available: ${variant?.stockQty ?? 0}, Requested: ${item.quantity}`,
-          });
-        }
       }
-
-      // Canonical server-side selling price calculation honoring discountPercent
-      const price = computeItemSellingPrice(
-        item.product.netPrice,
-        item.product.discountPercent,
-      );
-      totalAmount += price * item.quantity;
+      totalAmount += item.product.sellingPrice * item.quantity;
     }
+    totalAmount = Math.round(totalAmount * 100) / 100;
 
     // 2.0 Apply Coupon Discount if provided
     let discountAmount = 0;
@@ -131,7 +143,16 @@ export class OrderService {
       deliveryFee = Number(plan?.deliveryCharge ?? 20);
     }
 
-    totalAmount += deliveryFee;
+    totalAmount = Math.round((totalAmount + deliveryFee) * 100) / 100;
+    if (
+      input.expectedAmountPaise !== undefined &&
+      input.expectedAmountPaise !== Math.round(totalAmount * 100)
+    ) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'Prices changed. Refresh your bag and review the total.',
+      });
+    }
 
     // 3. Create order in transaction without holding external gateway calls
     const createdOrder = await this.prisma.$transaction(async (tx) => {
@@ -139,6 +160,10 @@ export class OrderService {
         data: {
           userId,
           totalAmount,
+          checkoutKey,
+          discountAmount,
+          deliveryFee,
+          fulfillmentPending: input.paymentMethod === 'COD',
           shippingAddress: input.shippingAddress,
           status: input.paymentMethod === 'COD' ? 'PROCESSING' : 'PENDING',
           items: {
@@ -146,10 +171,7 @@ export class OrderService {
               productId: item.productId,
               variantId: item.variantId,
               quantity: item.quantity,
-              price: computeItemSellingPrice(
-                item.product.netPrice,
-                item.product.discountPercent,
-              ),
+              price: item.product.sellingPrice,
             })),
           },
           statusHistory: {
@@ -181,6 +203,7 @@ export class OrderService {
             const updated = await tx.productVariant.updateMany({
               where: {
                 id: item.variantId,
+                productId: item.productId,
                 stockQty: { gte: item.quantity },
               },
               data: { stockQty: { decrement: item.quantity } },
@@ -212,7 +235,10 @@ export class OrderService {
 
         await this.prisma.payment.updateMany({
           where: { orderId: createdOrder.id, paymentMethod: 'RAZORPAY' },
-          data: { transactionId: razorpayOrderId },
+          data: {
+            transactionId: razorpayOrderId,
+            gatewayOrderId: razorpayOrderId,
+          },
         });
       } catch (err: any) {
         this.logger.error(
@@ -220,7 +246,7 @@ export class OrderService {
         );
         await this.prisma.order.update({
           where: { id: createdOrder.id },
-          data: { status: 'CANCELLED' },
+          data: { status: 'CANCELLED', checkoutKey: null },
         });
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
@@ -237,42 +263,8 @@ export class OrderService {
       amount: totalAmount,
     };
 
-    // Save result to idempotency cache (TTL: 5 minutes)
-    if (idempotencyKey) {
-      try {
-        await redis.set(
-          `order:idempotency:${userId}:${idempotencyKey}`,
-          JSON.stringify(result),
-          'EX',
-          300,
-        );
-      } catch {}
-    }
-
-    // 5. Clear cart in Redis
-    await this.cartService.clearCart(userId);
-
-    // Emit event if order status is PROCESSING
-    if (input.paymentMethod === 'COD') {
-      this.eventEmitter.emit('order.processing', { orderId: result.orderId });
-    }
-
-    // 6. Handle post-order confirmations asynchronously via BullMQ
-    if (input.paymentMethod === 'COD') {
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
-
-      await this.notificationQueue.enqueueOrderEmail({
-        orderId: result.orderId,
-      });
-
-      await this.notificationQueue.enqueueOrderWhatsApp({
-        orderId: result.orderId,
-        userId: userId,
-        amount: result.amount,
-        phone: user?.phone,
-      });
-    }
-
+    if (input.paymentMethod === 'COD')
+      await this.fulfillment.publish(result.orderId);
     return result;
   }
 
@@ -283,6 +275,7 @@ export class OrderService {
       select: {
         id: true,
         status: true,
+        reconciliationNote: true,
         totalAmount: true,
         shippingAddress: true,
         invoiceUrl: true,
@@ -324,6 +317,7 @@ export class OrderService {
         id: true,
         userId: true,
         status: true,
+        reconciliationNote: true,
         totalAmount: true,
         shippingAddress: true,
         invoiceUrl: true,
@@ -378,12 +372,27 @@ export class OrderService {
     return this.invoiceService.generateInvoice(userId, orderId);
   }
 
-  async adminGetOrders() {
+  async adminGetOrders(input?: StaffListInput) {
+    const match = { contains: input?.search, mode: 'insensitive' as const };
     return this.prisma.order.findMany({
-      orderBy: { createdAt: 'desc' },
+      ...pageOptions(input),
+      where: {
+        ...(input?.reviewOnly ? { reconciliationNote: { not: null } } : {}),
+        ...(input?.search
+          ? {
+              OR: [
+                { id: match },
+                { user: { name: match } },
+                { user: { phone: match } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
         status: true,
+        reconciliationNote: true,
         totalAmount: true,
         createdAt: true,
         invoiceUrl: true,
@@ -395,10 +404,26 @@ export class OrderService {
 
   async adminUpdateOrderStatus(input: z.infer<typeof UpdateOrderStatusSchema>) {
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR UPDATE`;
       const current = await tx.order.findUnique({
         where: { id: input.orderId },
-        select: { status: true },
+        select: {
+          status: true,
+          reconciliationNote: true,
+          payments: { select: { paymentMethod: true } },
+        },
       });
+      if (
+        current?.reconciliationNote ||
+        ((current?.status === 'PENDING' || current?.status === 'CANCELLED') &&
+          current.payments.some((p) => p.paymentMethod === 'RAZORPAY') &&
+          input.status !== 'CANCELLED')
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Online payment or stock reconciliation is pending.',
+        });
+      }
       if (!current) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
       }

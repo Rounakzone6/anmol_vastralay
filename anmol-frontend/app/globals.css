@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  --font-cormorant: 'Cormorant Garamond';
+  --font-jakarta: 'Plus Jakarta Sans';
   --background: #faf8f5;
   --foreground: #1c1417;
   --brand: #85142b;
@@ -14,19 +16,19 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: var(--font-jakarta), system-ui, sans-serif;
   overflow-x: hidden;
 }
 
 .font-serif-luxury {
-  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-family: var(--font-cormorant), Georgia, serif;
 }
 
 /* ── Gold Shimmer & Gradients ──────────────── */
@@ -184,3 +186,49 @@ body {
   animation: goldShimmerSweep 1.8s ease-in-out infinite;
 }
 
+
+@theme {
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+  --color-gray-900: #241820;
+  --color-gray-700: #50434a;
+  --color-gray-500: #70656a;
+  --color-gray-200: #e5dcd6;
+  --color-gray-50: #faf8f5;
+}
+#shop-content { scroll-margin-top: 8rem; }
+#shop-content :where(h1:not(header h1)) {
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+#shop-content :where(form input:not([type=radio], [type=checkbox]), form textarea, form select) {
+  border: 1px solid #d6c9c2;
+  border-radius: 8px;
+  background: white;
+}
+#shop-content :where(button[type=submit]) { min-height: 46px; border-radius: 8px; }
+@media(max-width: 767px) { #shop-content { padding-bottom: 5rem; } }
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #a12d49;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+:where(button:enabled, select, summary) { cursor: pointer; }
+:where(button, a, input, textarea, select) { touch-action: manipulation; }
+:where(button:disabled) { cursor: not-allowed; }
+:where(input, textarea, select) { accent-color: #85142b; }
+@media (max-width: 767px) {
+  input:not([type=checkbox], [type=radio]), textarea, select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

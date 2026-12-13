@@ -1,8 +1,20 @@
 'use client';
 
+import { useRef } from 'react';
+import { trpc } from '@/lib/trpc';
 import { Mail, MapPin, Phone, Send, ArrowRight } from 'lucide-react';
 
 export default function ContactPage() {
+  const contact = trpc.ticket.contact.useMutation();
+  const requestId = useRef('');
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const value = (field: string) => String(data.get(field) || '').trim();
+    requestId.current ||= crypto.randomUUID();
+    contact.mutate({ requestId: requestId.current, name: [value('first_name'), value('last_name')].join(' ').trim(),
+      email: value('email'), phone: value('phone'), message: value('message') });
+  }
   return (
     <div className="bg-[#FAFAFA] min-h-screen py-16 sm:py-24 relative overflow-hidden">
       {/* Decorative background blobs */}
@@ -79,37 +91,39 @@ export default function ContactPage() {
 
             {/* Right Panel - Contact Form */}
             <div className="lg:col-span-7 lg:pl-16 p-4 sm:p-8 flex flex-col justify-center">
-              <form className="space-y-8" onSubmit={(e) => e.preventDefault()}>
+              <form className="space-y-8" onSubmit={submit} onChange={() => {requestId.current = ''; if (!contact.isPending) contact.reset();}}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div className="space-y-2">
                     <label htmlFor="first_name" className="block text-sm font-semibold text-gray-700 ml-1">First Name</label>
-                    <input type="text" id="first_name" className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="John" />
+                    <input type="text" id="first_name" name="first_name" required className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="John" />
                   </div>
                   <div className="space-y-2">
                     <label htmlFor="last_name" className="block text-sm font-semibold text-gray-700 ml-1">Last Name</label>
-                    <input type="text" id="last_name" className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="Doe" />
+                    <input type="text" id="last_name" name="last_name" className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="Doe" />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div className="space-y-2">
                     <label htmlFor="email" className="block text-sm font-semibold text-gray-700 ml-1">Email Address</label>
-                    <input type="email" id="email" className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="john@example.com" />
+                    <input type="email" id="email" name="email" required className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="john@example.com" />
                   </div>
                   <div className="space-y-2">
                     <label htmlFor="phone" className="block text-sm font-semibold text-gray-700 ml-1">Phone Number</label>
-                    <input type="tel" id="phone" className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="+91 98765 43210" />
+                    <input type="tel" id="phone" name="phone" className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all" placeholder="+91 98765 43210" />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <label htmlFor="message" className="block text-sm font-semibold text-gray-700 ml-1">Your Message</label>
-                  <textarea id="message" rows={4} className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all resize-none" placeholder="Tell us how we can help you..."></textarea>
+                  <textarea id="message" name="message" required maxLength={3000} rows={4} className="block w-full rounded-xl border-none bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#85142b]/20 shadow-inner px-5 py-4 text-gray-900 placeholder-gray-400 transition-all resize-none" placeholder="Tell us how we can help you..."></textarea>
                 </div>
 
                 <div className="pt-4 flex justify-end">
-                  <button type="submit" className="group cursor-pointer inline-flex items-center justify-center py-4 px-8 rounded-full text-base font-bold text-white bg-[#85142b] hover:bg-[#6c1023] shadow-lg shadow-[#85142b]/30 hover:shadow-xl hover:shadow-[#85142b]/40 hover:-translate-y-1 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#85142b]">
-                    <span>Send Message</span>
+                  {contact.isError && <p role="alert" className="text-red-800">We could not save your message. Check your details and try again.</p>}
+                {contact.data && <p role="status" className="break-all text-emerald-800">Message received. Your reference is {contact.data.id}.</p>}
+                <button disabled={contact.isPending || contact.isSuccess} type="submit" className="group cursor-pointer inline-flex items-center justify-center py-4 px-8 rounded-full text-base font-bold text-white bg-[#85142b] hover:bg-[#6c1023] shadow-lg shadow-[#85142b]/30 hover:shadow-xl hover:shadow-[#85142b]/40 hover:-translate-y-1 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#85142b]">
+                    <span>{contact.isPending ? 'Sending…' : contact.isSuccess ? 'Message received' : 'Send message'}</span>
                     <Send className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>

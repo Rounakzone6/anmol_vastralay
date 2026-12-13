@@ -49,6 +49,7 @@ export class DeliveryAssignmentService implements OnModuleInit {
         return true; // Don't retry non-existent order
       }
 
+      if (existingOrder.status !== 'PROCESSING') return true;
       if (existingOrder.deliveryPersonId) {
         this.logger.log(
           `Order ${orderId} is already assigned to driver ${existingOrder.deliveryPersonId}`,
@@ -100,6 +101,7 @@ export class DeliveryAssignmentService implements OnModuleInit {
               where: {
                 id: orderId,
                 deliveryPersonId: null,
+                status: 'PROCESSING',
               },
               data: { deliveryPersonId: candidate.id },
             });

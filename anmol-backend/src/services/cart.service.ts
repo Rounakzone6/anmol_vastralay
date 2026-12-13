@@ -1,3 +1,4 @@
+import { withProductPricing } from '@backend/utils/pricing';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
 import { TRPCError } from '@trpc/server';
@@ -38,12 +39,13 @@ export class CartService {
     );
 
     const productIds = itemsToFetch.map((i) => i.productId);
-    const products = await this.prisma.product.findMany({
+    const products = await this.prisma.$primary().product.findMany({
       where: { id: { in: productIds } },
       select: {
         id: true,
         name: true,
         slug: true,
+        isActive: true,
         netPrice: true,
         discountPercent: true,
         images: {
@@ -76,7 +78,8 @@ export class CartService {
           productId: item.productId,
           variantId: item.variantId,
           quantity: item.quantity,
-          product: productWithoutVariants,
+          product: withProductPricing(productWithoutVariants),
+          requiresVariant: variants.length > 0,
           variant,
         },
       ];
@@ -138,6 +141,39 @@ export class CartService {
     await redis.srem('carts:reminded', userId);
 
     return { success: true };
+  }
+
+  async consume(
+    userId: string,
+    items: { productId: string; variantId: string | null; quantity: number }[],
+    orderId: string,
+  ) {
+    // Atomic replay protection. Keep other items and quantities added after checkout.
+    await redis.eval(
+      `
+      if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+      for i = 2, #ARGV, 2 do
+        local qty = tonumber(redis.call('HGET', KEYS[1], ARGV[i]) or '0')
+        if qty >= tonumber(ARGV[i+1]) then
+          if qty == tonumber(ARGV[i+1]) then redis.call('HDEL', KEYS[1], ARGV[i])
+          else redis.call('HINCRBY', KEYS[1], ARGV[i], -tonumber(ARGV[i+1])) end
+        end
+      end
+      if redis.call('HLEN', KEYS[1]) == 0 then
+        redis.call('ZREM', 'carts:updated_at', ARGV[1])
+        redis.call('SREM', 'carts:reminded', ARGV[1])
+      end
+      redis.call('SET', KEYS[2], '1', 'EX', 2592000)
+      return 1`,
+      2,
+      this.getCartKey(userId),
+      'consumed:' + orderId,
+      userId,
+      ...items.flatMap((i) => [
+        i.productId + '::' + (i.variantId ?? ''),
+        String(i.quantity),
+      ]),
+    );
   }
 
   async clearCart(userId: string) {

@@ -223,7 +223,7 @@ export function ProductInfo({
       )}
 
       {/* ── CTA Buttons ── */}
-      <div className="mt-6 flex flex-col sm:flex-row gap-3">
+      <div className="sticky bottom-16 z-20 mt-6 flex flex-col gap-3 bg-white py-3 sm:flex-row lg:static">
         <button
           type="button"
           id="btn-add-to-cart"

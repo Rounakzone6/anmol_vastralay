@@ -2,18 +2,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { HealthService } from '@backend/services/health.service';
 import { MetricsService } from '@backend/services/metrics.service';
 import { PrismaService } from '@backend/services/prisma.service';
-import { redis } from '@backend/config/redis.config';
+jest.mock('@backend/config/redis.config', () => ({
+  redis: { ping: jest.fn().mockResolvedValue('PONG') },
+}));
 
 describe('Observability Services', () => {
   let healthService: HealthService;
   let metricsService: MetricsService;
   let mockPrisma: any;
-
-  afterAll(async () => {
-    try {
-      await redis.quit();
-    } catch {}
-  });
 
   beforeEach(async () => {
     mockPrisma = {

@@ -147,37 +147,12 @@ export const dashboardRouter = router({
 
   getCategoryInventory: staffProcedure.query(async ({ ctx }) => {
     const prisma = ctx.prisma;
-    const categories = await prisma.category.findMany({
-      select: {
-        id: true,
-        name: true,
-        products: {
-          select: {
-            variants: {
-              select: {
-                stockQty: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const inventoryData = categories
-      .map((category) => {
-        let totalStock = 0;
-        category.products.forEach((p) => {
-          p.variants.forEach((v) => (totalStock += v.stockQty));
-        });
-        return {
-          name: category.name,
-          stock: totalStock,
-        };
-      })
-      .filter((c) => c.stock > 0)
-      .sort((a, b) => b.stock - a.stock);
-
-    return inventoryData;
+    return prisma.$queryRaw<{ name: string; stock: number }[]>`
+      SELECT c.name, SUM(v."stockQty")::float8 AS stock
+      FROM "Category" c JOIN "Product" p ON p."categoryId" = c.id
+      JOIN "ProductVariant" v ON v."productId" = p.id
+      GROUP BY c.id, c.name HAVING SUM(v."stockQty") > 0
+      ORDER BY stock DESC, c.name`;
   }),
 
   getStats: staffProcedure.query(async ({ ctx }) => {

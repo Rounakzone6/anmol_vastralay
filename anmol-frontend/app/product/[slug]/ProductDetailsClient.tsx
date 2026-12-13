@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSavedProduct } from '@/lib/wishlist';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronRight, Package, ArrowLeft } from 'lucide-react';
@@ -66,7 +67,7 @@ export default function ProductDetailsPage({
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useSavedProduct(displayProduct?.id);
   const [addedToCart, setAddedToCart] = useState(false);
   const [showZoom, setShowZoom] = useState(false);
 
@@ -140,10 +141,10 @@ export default function ProductDetailsPage({
   /* ── Derived data ── */
   const variants = displayProduct.variants || [];
   const images = displayProduct.images || [];
-  const netPrice = Number(displayProduct.netPrice);
+  const netPrice = Number(displayProduct.sellingPrice ?? displayProduct.netPrice);
   const discountPct = Number(displayProduct.discountPercent || 0);
   const mrp = discountPct > 0
-    ? netPrice * (1 + discountPct / 100)
+    ? Number(displayProduct.netPrice)
     : null;
   const savings = mrp ? mrp - netPrice : 0;
 

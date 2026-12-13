@@ -24,7 +24,7 @@ export default function CartPage() {
 
   const isMember = !!myMembership?.isMember;
   const deliveryCharge = isMember ? 0 : (plan?.deliveryCharge ?? 20);
-  const planPrice = plan?.price ?? 1;
+  const planPrice = plan?.price;
 
   const updateQuantity = trpc.cart.updateQuantity.useMutation({
     onSuccess: () => utils.cart.getCart.invalidate(),
@@ -69,13 +69,16 @@ export default function CartPage() {
   }
 
   const subtotal = cart.items.reduce(
-    (total, item) => total + Number(item.product.netPrice) * item.quantity,
+    (total, item) => total + Number(item.product.sellingPrice) * item.quantity,
     0
   );
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-3xl font-extrabold text-gray-900 mb-8">Shopping Cart</h1>
+      <div className="mb-8 border-b border-[#ded4cd] pb-5">
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#85142b]">01 / 02 · Review your items</p>
+        <h1 className="mt-2 text-5xl font-serif">Shopping bag ({cart.items.length})</h1>
+      </div>
       
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-12 lg:items-start">
         <div className="lg:col-span-7">
@@ -83,7 +86,7 @@ export default function CartPage() {
             {cart.items.map((item) => (
               <li key={item.id} className="flex py-6 sm:py-10">
                 <div className="flex-shrink-0">
-                  <div className="h-24 w-24 rounded-md object-cover object-center sm:h-32 sm:w-32 bg-gray-100 flex items-center justify-center overflow-hidden">
+                  <div className="h-32 w-24 rounded-md object-cover object-center sm:h-44 sm:w-32 bg-gray-100 flex items-center justify-center overflow-hidden">
                     {item.product.images && item.product.images.length > 0 ? (
                       <Image
                         src={item.product.images[0].url}
@@ -102,18 +105,18 @@ export default function CartPage() {
                   <div className="relative pr-9 sm:grid sm:grid-cols-2 sm:gap-x-6 sm:pr-0">
                     <div>
                       <div className="flex justify-between">
-                        <h3 className="text-sm font-medium text-gray-700 hover:text-gray-800">
-                          {item.product.name}
+                        <h3 className="text-sm font-medium text-gray-700 hover:text-gray-800"><Link href={'/product/' + item.product.slug}>{item.product.name}</Link>
                         </h3>
                       </div>
-                      <p className="mt-1 text-sm text-gray-500">₹{Number(item.product.netPrice)}</p>
+                      {item.variant && <p className="mt-2 text-sm text-gray-600">{[item.variant.color, item.variant.size].filter(Boolean).join(' · ')}</p>}
+                      <p className="mt-2 font-semibold text-[#85142b]">₹{Number(item.product.sellingPrice)}</p>
                     </div>
 
                     <div className="mt-4 sm:mt-0 sm:pr-9">
                       <div className="flex items-center border border-gray-300 rounded-md w-min">
                         <button
                           type="button"
-                          className="p-2 text-gray-600 hover:text-gray-900"
+                          aria-label="Decrease quantity" className="p-3 text-gray-600 hover:text-gray-900"
                           onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity - 1 })}
                           disabled={updateQuantity.isPending}
                         >
@@ -122,7 +125,7 @@ export default function CartPage() {
                         <span className="px-4 text-sm font-medium">{item.quantity}</span>
                         <button
                           type="button"
-                          className="p-2 text-gray-600 hover:text-gray-900"
+                          aria-label="Increase quantity" className="p-3 text-gray-600 hover:text-gray-900"
                           onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity + 1 })}
                           disabled={updateQuantity.isPending}
                         >
@@ -178,11 +181,11 @@ export default function CartPage() {
             </div>
           </dl>
 
-          {!isMember && (
+          {!isMember && plan && (
             <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs">
               <p className="font-bold text-amber-900">👑 Get Free Delivery on all orders!</p>
               <p className="text-amber-800 mt-0.5">
-                Join Anmol VIP Royal Club for just ₹{planPrice}/yr.
+                Join Anmol VIP Royal Club for just ₹{planPrice} for {plan.durationDays} days.
               </p>
               <Link href="/membership" className="mt-1.5 inline-block font-semibold text-[#85142b] underline">
                 View VIP Benefits &rarr;

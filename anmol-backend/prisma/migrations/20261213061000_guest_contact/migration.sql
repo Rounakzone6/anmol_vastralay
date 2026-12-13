@@ -1,0 +1,2 @@
+ALTER TABLE "SupportTicket" ALTER COLUMN "userId" DROP NOT NULL,
+ADD COLUMN "contactEmail" TEXT;

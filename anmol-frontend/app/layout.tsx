@@ -1,27 +1,13 @@
 import '@/app/globals.css';
 import type { Metadata } from 'next';
 import { Providers } from '@/app/providers';
+import { Toaster } from 'sonner';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import ChatbotWidgetWrapper from '@/components/ChatbotWidgetWrapper';
 import { PhonePrompt } from '@/components/PhonePrompt';
-import { Inter, Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 
-const inter = Inter({ subsets: ['latin'], display: 'swap' });
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
-  variable: '--font-cormorant',
-  display: 'swap',
-});
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
-  display: 'swap',
-});
 import { fetchPublicTrpc } from '@/lib/server-data';
 import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, SITE_NAME, SITE_URL, jsonLd, organizationJsonLd } from '@/lib/seo';
 
@@ -81,15 +67,20 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="en-IN" className={`${inter.className} ${cormorant.variable} ${plusJakarta.variable}`}>
+    <html lang="en-IN">
+      <head>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" />
+      </head>
       <body>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd(organizationJsonLd) }}
         />
         <Providers>
+          <a className="sr-only focus:not-sr-only focus:block focus:p-4" href="#shop-content">Skip to content</a>
           <Navbar />
-          <main className="min-h-screen">
+          <Toaster position="top-center" />
+          <main id="shop-content" tabIndex={-1} className="min-h-screen">
             {children}
           </main>
           <Footer categories={categories} />

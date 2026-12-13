@@ -1,63 +1,34 @@
+import { NextRequest } from 'next/server';
+import { createUIMessageStream, createUIMessageStreamResponse } from 'ai';
+
 export const maxDuration = 30;
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  if (req.headers.get('origin') !== req.nextUrl.origin) return new Response('Origin mismatch', { status: 403 });
+  const token = req.cookies.get('anmol_shop')?.value;
+  const backend = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3001';
   try {
     const { messages } = await req.json();
-    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3001';
-
-    // Call unified backend ChatbotService
-    const backendRes = await fetch(`${backendUrl}/chat/message`, {
+    if (!Array.isArray(messages) || !messages.length) return new Response('Message required', {status: 400});
+    const response = await fetch(backend + '/chat/message', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: req.headers.get('authorization') || '',
-      },
-      body: JSON.stringify({ messages }),
+      headers: { 'Content-Type': 'application/json', Authorization: token ? 'Bearer ' + token : '' },
+      body: JSON.stringify({ messages: messages.slice(-1) }),
+      signal: AbortSignal.timeout(25000),
     });
-
-    if (backendRes.ok) {
-      const data = await backendRes.json();
-      const reply = data.reply || 'Namaste! How may I assist you today?';
-      
-      // Stream response in Vercel AI SDK compatible format
-      const encoder = new TextEncoder();
-      const stream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(`0:${JSON.stringify(reply)}\n`));
-          controller.close();
-        },
-      });
-
-      return new Response(stream, {
-        headers: {
-          'Content-Type': 'text/plain; charset=utf-8',
-          'X-Vercel-AI-Data-Stream': 'v1',
-        },
-      });
-    }
-
-    // Fallback if backend /chat/message returns non-200
-    const fallbackReply = 'Namaste! Welcome to Anmol Vastralay. You can browse our luxury sarees and ethnic wear or track your active orders.';
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(encoder.encode(`0:${JSON.stringify(fallbackReply)}\n`));
-        controller.close();
-      },
+    if (!response.ok) return new Response('Unable to answer right now. Please retry.', { status: response.status });
+    const { reply } = await response.json();
+    if (typeof reply !== 'string' || !reply.trim()) throw new Error('Empty reply');
+    const stream = createUIMessageStream({
+      execute({ writer }) {
+        const id = crypto.randomUUID();
+        writer.write({ type: 'text-start', id });
+        writer.write({ type: 'text-delta', id, delta: reply });
+        writer.write({ type: 'text-end', id });
+      }
     });
-
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Vercel-AI-Data-Stream': 'v1',
-      },
-    });
-  } catch (error: any) {
-    console.error('Chat API Error:', error);
-    return new Response(
-      JSON.stringify({ error: error.message || 'Internal Server Error' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
+    return createUIMessageStreamResponse({stream});
+  } catch {
+    return new Response('Chat is temporarily unavailable. Please try again.', {status: 503});
   }
 }
-
