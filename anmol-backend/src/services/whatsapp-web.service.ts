@@ -4,7 +4,11 @@ import {
   OnModuleInit,
   OnModuleDestroy,
 } from '@nestjs/common';
-import makeWASocket, { DisconnectReason } from '@whiskeysockets/baileys';
+import makeWASocket, {
+  DisconnectReason,
+  fetchLatestWaWebVersion,
+  type WAVersion,
+} from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
 import pino from 'pino';
 import { PrismaService } from './prisma.service';
@@ -21,6 +25,9 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
   private isShuttingDown = false;
   private isExplicitLogout = false;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnectDelay = 5000;
+  private webVersion?: WAVersion;
+  private refreshVersionAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -32,12 +39,7 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(
       'Initializing Baileys WhatsApp Web Client in background...',
     );
-    this.connectToWhatsApp().catch((err) => {
-      this.logger.error(
-        'Failed to initialize Baileys WhatsApp in background',
-        err,
-      );
-    });
+    this.startConnection();
   }
 
   async onModuleDestroy() {
@@ -53,12 +55,35 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private startConnection() {
+    void this.connectToWhatsApp().catch((err) => {
+      this.logger.error('Failed to initialize WhatsApp', err);
+      this.retryConnection();
+    });
+  }
+
+  private retryConnection() {
+    this.scheduleReconnect(this.reconnectDelay);
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, 300000);
+  }
+
   private async connectToWhatsApp() {
     if (this.isShuttingDown) return;
 
     const { state, saveCreds } = await usePrismaAuthState(this.prisma);
+    if (Date.now() >= this.refreshVersionAt) {
+      const { version, isLatest } = await fetchLatestWaWebVersion({
+        signal: AbortSignal.timeout(6000),
+      });
+      // Baileys returns its bundled version when the lookup fails.
+      if (isLatest || !this.webVersion) this.webVersion = version;
+      this.refreshVersionAt = Date.now() + (isLatest ? 3600000 : 60000);
+      if (!isLatest) this.logger.warn('Using fallback WhatsApp Web version');
+    }
+    if (this.isShuttingDown) return;
 
     this.sock = makeWASocket({
+      version: this.webVersion,
       auth: state,
       printQRInTerminal: false,
       logger: pino({ level: 'silent' }), // Suppress baileys internal logs for cleaner console
@@ -75,29 +100,26 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
       }
 
       if (connection === 'close') {
-        const shouldReconnect =
-          (lastDisconnect?.error as Boom)?.output?.statusCode !==
-          DisconnectReason.loggedOut;
-        this.logger.warn(
-          'WhatsApp connection closed due to ',
-          lastDisconnect?.error,
-          ', reconnecting ',
-          shouldReconnect,
-        );
+        const status = (lastDisconnect?.error as Boom)?.output?.statusCode;
         this.isReady = false;
         this.qrCode = null;
 
-        if (this.isShuttingDown) return;
+        if (this.isShuttingDown || this.isExplicitLogout) return;
 
-        if (shouldReconnect) {
-          this.scheduleReconnect(5000);
-        } else if (!this.isExplicitLogout) {
+        if (status !== DisconnectReason.loggedOut) {
+          if (status === 405) this.refreshVersionAt = 0;
+          this.logger.warn(
+            `WhatsApp disconnected (${status ?? 'unknown'}), retrying in ${this.reconnectDelay / 1000}s`,
+          );
+          this.retryConnection();
+        } else {
           // A logout from the phone invalidates the Baileys credentials.
           void this.clearAuthStateAndReconnect(
             'WhatsApp was logged out from the phone',
           );
         }
       } else if (connection === 'open') {
+        this.reconnectDelay = 5000;
         this.isReady = true;
         this.qrCode = null;
         this.logger.log('✓ WhatsApp Web (Baileys) is connected and ready!');
@@ -178,7 +200,7 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      void this.connectToWhatsApp();
+      this.startConnection();
     }, delayMs);
   }
 
