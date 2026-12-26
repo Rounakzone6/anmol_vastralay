@@ -155,40 +155,7 @@ export class AuthService implements OnModuleInit {
       );
     }
 
-    const lockoutKey = `otp:lockout:${targetEmail}`;
-    if (await redis.get(lockoutKey)) {
-      throw new UnauthorizedException(
-        'Too many failed OTP attempts. Account temporarily locked for 15 minutes.',
-      );
-    }
-
-    const rateLimitKey = `ratelimit:otp:${targetEmail}`;
-    if (await redis.get(rateLimitKey)) {
-      throw new UnauthorizedException(
-        'Please wait 60 seconds before requesting another OTP',
-      );
-    }
-
-    const code = this.generateOtp();
-    const purpose = 'LOGIN';
-
-    // Store purpose-bound OTP in Redis (expires in 10 minutes)
-    await redis.set(`otp:${purpose}:${targetEmail}`, code, 'EX', 600);
-    await redis.del(`otp:attempts:${purpose}:${targetEmail}`);
-
-    // Set rate limit (60 seconds)
-    await redis.set(rateLimitKey, '1', 'EX', 60);
-
-    const sent = await this.otpService.sendEmailOtp(targetEmail, code);
-    if (!sent) {
-      // Rollback redis keys on failure
-      await redis.del(`otp:${purpose}:${targetEmail}`);
-      await redis.del(rateLimitKey);
-      throw new BadRequestException(
-        'Failed to send OTP email. Please try again.',
-      );
-    }
-
+    await this.issueOtp(targetEmail, 'LOGIN');
     return {
       success: true,
       message: 'OTP sent to email',
@@ -197,92 +164,48 @@ export class AuthService implements OnModuleInit {
     };
   }
 
-  async register(input: {
-    email?: string;
-    phone?: string;
-    name: string;
-    password: string;
-  }): Promise<{
-    success: boolean;
-    message: string;
-    email: string;
-    type: string;
-  }> {
-    if (!input.email) {
-      throw new Error('BAD_REQUEST:Email is required for MFA registration');
+  private async issueOtp(email: string, purpose: 'LOGIN' | 'REGISTER', registration?: { name: string; phone: string | null; password: string }) {
+    if (await redis.get(`otp:lockout:${email}`)) {
+      throw new UnauthorizedException('Too many failed OTP attempts. Account temporarily locked for 15 minutes.');
     }
-
-    try {
-      const hashedPassword = await this.hashPassword(input.password);
-      const user = await this.prisma.user.create({
-        data: {
-          email: input.email,
-          phone: input.phone || null,
-          name: input.name,
-          password: hashedPassword,
-          role: 'CUSTOMER',
-          emailVerified: false,
-        },
-      });
-
-      this.emailService
-        .sendWelcomeEmail(user.email, user.name)
-        .catch((error) => console.error('Failed to send welcome email', error));
-
-      const lockoutKey = `otp:lockout:${user.email}`;
-      if (await redis.get(lockoutKey)) {
-        throw new UnauthorizedException(
-          'Too many failed OTP attempts. Account temporarily locked for 15 minutes.',
-        );
-      }
-
-      const rateLimitKey = `ratelimit:otp:${user.email}`;
-      if (await redis.get(rateLimitKey)) {
-        throw new UnauthorizedException(
-          'Please wait 60 seconds before requesting another OTP',
-        );
-      }
-
-      const code = this.generateOtp();
-      const purpose = 'REGISTER';
-
-      // Store purpose-bound OTP in Redis (expires in 10 minutes)
-      await redis.set(`otp:${purpose}:${user.email}`, code, 'EX', 600);
-      await redis.del(`otp:attempts:${purpose}:${user.email}`);
-
-      // Set rate limit (60 seconds)
-      await redis.set(rateLimitKey, '1', 'EX', 60);
-
-      const sent = await this.otpService.sendEmailOtp(user.email!, code);
-      if (!sent) {
-        // Rollback redis keys on failure
-        await redis.del(`otp:${purpose}:${user.email}`);
-        await redis.del(rateLimitKey);
-        throw new BadRequestException(
-          'Failed to send OTP email. Please try again.',
-        );
-      }
-
-      return {
-        success: true,
-        message: 'OTP sent to email',
-        email: user.email!,
-        type: 'REGISTER',
-      };
-    } catch (error: any) {
-      if (error.code === 'P2002') {
-        const field = error.meta?.target?.[0];
-        if (field === 'email') {
-          throw new Error('CONFLICT:Email already exists');
-        } else if (field === 'phone') {
-          throw new Error('CONFLICT:Phone number already exists');
-        }
-        throw new Error('CONFLICT:Account already exists');
-      }
-      throw new Error(`BAD_REQUEST:${error.message || 'Registration failed'}`);
+    const rateKey = `ratelimit:otp:${email}`;
+    const otpKey = `otp:${purpose}:${email}`;
+    const code = this.generateOtp();
+    const challenge = registration ? JSON.stringify({code, registration}) : code;
+    const nonce = crypto.randomUUID();
+    const issued = await redis.eval(`
+      if not redis.call('SET', KEYS[1], ARGV[1], 'EX', 60, 'NX') then return 0 end
+      redis.call('SET', KEYS[2], ARGV[2], 'EX', 600)
+      redis.call('DEL', KEYS[3])
+      return 1
+    `, 3, rateKey, otpKey, `otp:attempts:${purpose}:${email}`, nonce, challenge);
+    if (!issued) throw new UnauthorizedException('Please wait 60 seconds before requesting another OTP');
+    const sent = await this.otpService.sendEmailOtp(email, code).catch(() => false);
+    if (!sent) {
+      // A slow mail provider must not discard a newer challenge.
+      await redis.eval(`
+        if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]) end
+        if redis.call('GET', KEYS[2]) == ARGV[2] then redis.call('DEL', KEYS[2]) end
+        return 1
+      `, 2, rateKey, otpKey, nonce, challenge);
+      throw new BadRequestException('Failed to send OTP email. Please try again.');
     }
   }
 
+  async register(input: { email?: string; phone?: string; name: string; password: string }) {
+    const email = input.email?.trim();
+    if (!email) throw new Error('BAD_REQUEST:Email is required for MFA registration');
+    const existing = await this.prisma.$primary().user.findFirst({
+      where: { OR: [{email}, ...(input.phone ? [{ phone: input.phone }] : [])] },
+      select: { email: true },
+    });
+    if (existing) throw new Error(existing.email === email ? 'CONFLICT:Email already exists' : 'CONFLICT:Phone number already exists');
+    // Keep pending details with the expiring challenge. Don't reserve an email or phone until verification.
+    await this.issueOtp(email, 'REGISTER', {
+      name: input.name, phone: input.phone || null, password: await this.hashPassword(input.password),
+    });
+    return { success: true, message: 'OTP sent to email', email, type: 'REGISTER' };
+  }
   async verifyOtp(
     email: string,
     code: string,
@@ -300,15 +223,21 @@ export class AuthService implements OnModuleInit {
     const attemptsKey = `otp:attempts:${purpose}:${email}`;
 
     // Check and consume the purpose-specific code in a single Redis operation.
-    const result = Number(
-      await redis.eval(
+    const result = await redis.eval(
         `
       if redis.call('EXISTS', KEYS[3]) == 1 then return -2 end
-      local code = redis.call('GET', KEYS[1])
-      if not code then return -1 end
+      local stored = redis.call('GET', KEYS[1])
+      if not stored then return -1 end
+      local code = stored
+      local registration = nil
+      if string.sub(stored, 1, 1) == '{' then
+        local challenge = cjson.decode(stored)
+        code = challenge.code
+        registration = cjson.encode(challenge.registration)
+      end
       if code == ARGV[1] then
         redis.call('DEL', KEYS[1], KEYS[2])
-        return 0
+        return registration or 0
       end
       local attempts = redis.call('INCR', KEYS[2])
       redis.call('EXPIRE', KEYS[2], 600)
@@ -324,19 +253,27 @@ export class AuthService implements OnModuleInit {
         attemptsKey,
         lockoutKey,
         code.trim(),
-      ),
     );
     if (result === -2)
       throw new UnauthorizedException(
         'Account temporarily locked for 15 minutes.',
       );
-    if (result !== 0)
-      throw new UnauthorizedException('Invalid or expired OTP code');
+    const pending = purpose === 'REGISTER' && typeof result === 'string' ? JSON.parse(result) as { name: string; password: string; phone: string | null } : null;
+    if (result !== 0 && !pending) throw new UnauthorizedException('Invalid or expired OTP code');
 
-    const userRecord = await this.prisma.user.findFirst({
-      where: { email },
-    });
-
+    const primary = this.prisma.$primary();
+    const userRecord = pending
+      ? await primary.user.create({
+          data: {email, name: pending.name, phone: pending.phone, password: pending.password, role: 'CUSTOMER', emailVerified: true},
+        }).catch((err: unknown) => {
+          if ((err as {code?: string}).code === 'P2002') throw new BadRequestException('Email or phone number is already registered.');
+          throw err;
+        })
+      : await primary.user.findUnique({ where: { email } });
+    if (pending && userRecord) {
+      void this.emailService.sendWelcomeEmail(userRecord.email, userRecord.name)
+        .catch(() => this.logger.warn('Welcome email could not be sent.'));
+    }
     if (!userRecord) {
       throw new UnauthorizedException('User not found');
     }
@@ -386,23 +323,27 @@ export class AuthService implements OnModuleInit {
     const name = payload.name || null;
     const picture = payload.picture || null; // Google profile image URL
 
-    // Try to find existing user by googleId or email
-    let record = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ googleId }, ...(email ? [{ email }] : [])],
-      },
-    });
+    const primary = this.prisma.$primary();
+    let record = await primary.user.findUnique({ where: { googleId } });
+    if (!record) {
+      if (!email || payload.email_verified !== true) {
+        throw new UnauthorizedException('Google did not verify this email address.');
+      }
+      record = await primary.user.findUnique({ where: { email } });
+      // Only link an existing account when Google still manages the mailbox.
+      if (record && (record.googleId || (!email.toLowerCase().endsWith('@gmail.com') && !payload.hd))) {
+        throw new UnauthorizedException('Use the original sign-in method for this account.');
+      }
+    }
 
     if (record) {
-      // Link Google ID and update profile image if not already linked
       const updateData: Record<string, unknown> = {};
       if (!record.googleId) updateData.googleId = googleId;
       if (picture && !record.profileImage) updateData.profileImage = picture;
-      if (email && !record.emailVerified) updateData.emailVerified = true;
-
+      if (email === record.email && payload.email_verified === true && !record.emailVerified) updateData.emailVerified = true;
       if (Object.keys(updateData).length > 0) {
-        record = await this.prisma.user.update({
-          where: { id: record.id },
+        record = await primary.user.update({
+          where: { id: record.id, googleId: record.googleId },
           data: updateData,
         });
       }
@@ -451,7 +392,7 @@ export class AuthService implements OnModuleInit {
         }
       }
 
-      const record = await this.prisma.user.findUnique({
+      const record = await this.prisma.$primary().user.findUnique({
         where: { id: payload.sub },
         select: {
           id: true,

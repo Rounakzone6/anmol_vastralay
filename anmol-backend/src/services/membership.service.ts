@@ -3,7 +3,6 @@ import { PrismaService } from '@backend/services/prisma.service';
 import { TRPCError } from '@trpc/server';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
-import { redis } from '@backend/config/redis.config';
 import { z } from 'zod';
 import {
   UpdateMembershipPlanSchema,
@@ -126,28 +125,9 @@ export class MembershipService {
         type: 'MEMBERSHIP',
         userId,
         planId: plan.id,
+        durationDays: String(plan.durationDays),
       },
     });
-
-    // Persist pending transaction intent in Redis to validate original transaction
-    try {
-      await redis.set(
-        `membership:pending:${rpOrder.id}`,
-        JSON.stringify({
-          userId,
-          planId: plan.id,
-          amount: plan.price,
-          durationDays: plan.durationDays,
-          createdAt: Date.now(),
-        }),
-        'EX',
-        7200,
-      );
-    } catch (err) {
-      this.logger.warn(
-        `Failed to cache pending membership transaction in Redis: ${err}`,
-      );
-    }
 
     return {
       razorpayOrderId: rpOrder.id,
@@ -191,88 +171,86 @@ export class MembershipService {
       });
     }
 
-    // 2. Validate original transaction ownership and plan
-    try {
-      const cachedPending = await redis.get(
-        `membership:pending:${input.razorpay_order_id}`,
-      );
-      if (cachedPending) {
-        const pending = JSON.parse(cachedPending);
-        if (pending.userId && pending.userId !== userId) {
-          throw new TRPCError({
-            code: 'FORBIDDEN',
-            message:
-              'Payment transaction was not initiated by the authenticated user',
-          });
-        }
+    const paymentId = input.razorpay_payment_id;
+    const orderId = input.razorpay_order_id;
+    const alreadyActivated = (record: { userId: string; endDate: Date }) => {
+      if (record.userId !== userId) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Payment belongs to another account.' });
       }
-    } catch (err: any) {
-      if (err instanceof TRPCError) throw err;
-    }
-
-    // 3. Enforce idempotency: prevent replaying valid payment callback
-    const existingMembership = await this.prisma.userMembership.findFirst({
-      where: { transactionId: input.razorpay_payment_id },
-    });
-    if (existingMembership) {
-      this.logger.log(
-        `Membership already activated for transaction ${input.razorpay_payment_id}`,
-      );
       return {
         success: true,
         message: 'VIP membership is already activated for this transaction.',
-        expiresAt: existingMembership.endDate,
-        transactionId: input.razorpay_payment_id,
+        expiresAt: record.endDate,
+        transactionId: paymentId,
       };
+    };
+    const previous = await this.prisma.$primary().userMembership.findFirst({
+      where: { transactionId: paymentId },
+    });
+    if (previous) return alreadyActivated(previous);
+
+    // The provider retains the original terms even if a cache expires or the plan changes.
+    const [order, payment] = await Promise.all([
+      this.razorpay.orders.fetch(orderId),
+      this.razorpay.payments.fetch(paymentId),
+    ]).catch(() => {
+      throw new TRPCError({ code: 'BAD_GATEWAY', message: 'Cannot confirm payment yet. Retry verification without paying again.' });
+    });
+    const notes = order.notes;
+    if (order.id !== orderId || notes?.type !== 'MEMBERSHIP' ||
+        notes.userId !== userId || typeof notes.planId !== 'string') {
+      throw new TRPCError({ code: 'FORBIDDEN', message: 'Membership order does not match your account.' });
+    }
+    const amount = Number(order.amount);
+    if (payment.id !== paymentId || payment.order_id !== orderId ||
+        payment.status !== 'captured' || order.status !== 'paid' ||
+        order.currency !== 'INR' || payment.currency !== 'INR' ||
+        !Number.isSafeInteger(amount) || amount <= 0 || Number(payment.amount) !== amount ||
+        Number(payment.amount_refunded ?? 0) !== 0) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'Full payment has not been confirmed. Check the transaction before paying again.' });
+    }
+    const planId = notes.planId;
+    // Older orders did not record the term. Only use their original plan at the same price.
+    const legacyPlan = notes.durationDays == null
+      ? await this.prisma.$primary().membershipPlan.findUnique({ where: { id: planId } })
+      : null;
+    const durationDays = Number(notes.durationDays ?? legacyPlan?.durationDays);
+    if (!Number.isSafeInteger(durationDays) || durationDays < 1 ||
+        (legacyPlan && Math.round(Number(legacyPlan.price) * 100) !== amount)) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'Please contact support to confirm your membership terms.' });
     }
 
-    const plan = await this.getPlan();
-    const now = new Date();
-    const expiresAt = new Date(
-      now.getTime() + plan.durationDays * 24 * 60 * 60 * 1000,
-    );
-
-    // Save UserMembership and update User atomically
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize both duplicate callbacks and distinct early renewals for this customer.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const existing = await tx.userMembership.findFirst({ where: { transactionId: paymentId } });
+      if (existing) return alreadyActivated(existing);
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { isMember: true, membershipExpiresAt: true },
+      });
+      const now = new Date();
+      const startDate = user.isMember && user.membershipExpiresAt && user.membershipExpiresAt > now
+        ? user.membershipExpiresAt : now;
+      const expiresAt = new Date(startDate.getTime() + durationDays * 86400000);
       await tx.userMembership.create({
         data: {
-          userId,
-          planId: plan.id,
-          amount: plan.price,
-          paymentMethod: 'RAZORPAY',
-          transactionId: input.razorpay_payment_id,
-          status: 'ACTIVE',
-          startDate: now,
-          endDate: expiresAt,
+          userId, planId, amount: amount / 100, paymentMethod: 'RAZORPAY',
+          transactionId: paymentId, status: 'ACTIVE', startDate, endDate: expiresAt,
         },
       });
-
       await tx.user.update({
         where: { id: userId },
-        data: {
-          isMember: true,
-          membershipExpiresAt: expiresAt,
-        },
+        data: { isMember: true, membershipExpiresAt: expiresAt },
       });
+      return {
+        success: true,
+        message: 'Your VIP membership is active.',
+        expiresAt,
+        transactionId: paymentId,
+      };
     });
-
-    // Clean up pending transaction cache
-    try {
-      await redis.del(`membership:pending:${input.razorpay_order_id}`);
-    } catch {}
-
-    this.logger.log(
-      `User ${userId} activated VIP membership until ${expiresAt.toISOString()}`,
-    );
-
-    return {
-      success: true,
-      message: 'Congratulations! You are now a member of Anmol VIP Royal Club.',
-      expiresAt,
-      transactionId: input.razorpay_payment_id,
-    };
   }
-
   /**
    * Admin: Update membership plan & delivery charge dynamically
    */

@@ -35,13 +35,9 @@ export class ProductMutations {
   private async invalidateCache(): Promise<void> {
     try {
       const stream = redis.scanStream({ match: 'product:*', count: 100 });
-      stream.on('data', async (keys: string[]) => {
-        if (keys.length > 0) {
-          const pipeline = redis.pipeline();
-          keys.forEach((k) => pipeline.del(k));
-          await pipeline.exec();
-        }
-      });
+      for await (const keys of stream) {
+        if (keys.length > 0) await redis.del(...keys);
+      }
     } catch (err) {
       console.error('Failed to invalidate product cache:', err);
     }
@@ -53,6 +49,15 @@ export class ProductMutations {
     extraSayaPrice: number | null | undefined,
     variants: z.infer<typeof variantInputSchema>[] | undefined,
   ): void {
+    const keys = new Set<string>();
+    for (const variant of variants ?? []) {
+      const key = JSON.stringify([
+        variant.color,
+        variantSizeKey(kind, variant.size),
+      ]);
+      if (keys.has(key)) badRequest('Duplicate colour and size.');
+      keys.add(key);
+    }
     if (kind === ProductKind.SAREE) {
       if (variants?.some((v) => v.size != null)) {
         badRequest('Saree variants use color only — do not set size');
@@ -150,6 +155,7 @@ export class ProductMutations {
           create: imageUrls.map((img, i) => ({
             url: img.url,
             publicId: img.publicId,
+            altText: img.altText,
             sortOrder: img.sortOrder ?? i,
           })),
         },
@@ -225,7 +231,7 @@ export class ProductMutations {
       updaterId = validUser?.id ?? null;
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const obsoleteImages = await this.prisma.$transaction(async (tx) => {
       await tx.product.update({
         where: { id: input.id },
         data: {
@@ -250,54 +256,121 @@ export class ProductMutations {
       });
 
       if (input.variants) {
-        await tx.productVariant.deleteMany({
+        // Keep IDs and barcodes stable for existing cart lines and historical orders.
+        const current = await tx.productVariant.findMany({
           where: { productId: input.id },
         });
-        await tx.productVariant.createMany({
-          data: input.variants.map((v) => ({
-            productId: input.id,
-            color: v.color,
-            size: kind === ProductKind.STANDARD ? v.size! : null,
-            sizeKey: variantSizeKey(kind, v.size),
-            stockQty: v.stockQty,
-            sku: v.sku,
-          })),
-        });
+        const stockChanged =
+          'Inventory changed. Reload the product before saving stock.';
+        if (input.expectedVariants) {
+          const expected = new Map(
+            input.expectedVariants.map((v) => [v.id, v.stockQty]),
+          );
+          if (
+            expected.size !== current.length ||
+            current.some((v) => expected.get(v.id) !== v.stockQty)
+          )
+            badRequest(stockChanged);
+        }
+        const remaining = new Map(
+          current.map((v) => [JSON.stringify([v.color, v.sizeKey]), v]),
+        );
+        for (const v of input.variants) {
+          const sizeKey = variantSizeKey(kind, v.size);
+          const key = JSON.stringify([v.color, sizeKey]);
+          const old = remaining.get(key);
+          if (!old) {
+            await tx.productVariant.create({
+              data: {
+                ...v,
+                productId: input.id,
+                sizeKey,
+                size: v.size ?? null,
+              },
+            });
+            continue;
+          }
+          remaining.delete(key);
+          if (
+            old.stockQty === v.stockQty &&
+            (v.sku === undefined || old.sku === v.sku)
+          )
+            continue;
+          const changed = await tx.productVariant.updateMany({
+            where: { id: old.id, stockQty: old.stockQty },
+            data: { stockQty: v.stockQty, sku: v.sku },
+          });
+          if (changed.count !== 1) badRequest(stockChanged);
+        }
+        for (const v of remaining.values()) {
+          const removed = await tx.productVariant.deleteMany({
+            where: {
+              id: v.id,
+              stockQty: v.stockQty,
+              cartItems: { none: {} },
+              orderItems: { none: {} },
+            },
+          });
+          if (!removed.count)
+            badRequest(
+              'A variant changed or is in use. Reload or set its stock to zero.',
+            );
+        }
       }
 
       if (imageUrls !== undefined) {
         const oldImages = await tx.productImage.findMany({
           where: { productId: input.id },
         });
-        for (const img of oldImages) {
-          if (img.publicId) {
-            try {
-              await this.cloudinary.deleteImage(img.publicId);
-            } catch {
-              /* ignore cloudinary cleanup errors */
-            }
-          }
-        }
+        const retained = new Map(
+          oldImages.map((img) => [img.url, img.publicId]),
+        );
         await tx.productImage.deleteMany({ where: { productId: input.id } });
         if (imageUrls.length > 0) {
           await tx.productImage.createMany({
             data: imageUrls.map((img, i) => ({
               productId: input.id,
               url: img.url,
-              publicId: img.publicId,
+              publicId: retained.get(img.url) ?? img.publicId,
+              altText: img.altText,
               sortOrder: img.sortOrder ?? i,
             })),
           });
         }
+        return oldImages.filter(
+          (old) =>
+            !imageUrls.some(
+              (img) => old.url === img.url || old.publicId === img.publicId,
+            ),
+        );
       }
+      return [];
     });
 
-    const product = await this.prisma.product.findUnique({
+    await this.cleanupUnusedImages(obsoleteImages);
+    const product = await this.prisma.$primary().product.findUnique({
       where: { id: input.id },
       include: productInclude,
     });
     await this.invalidateCache();
     return mapProduct(product!);
+  }
+
+  private async cleanupUnusedImages(images: { publicId: string | null }[]) {
+    for (const { publicId } of images) {
+      if (!publicId) continue;
+      try {
+        const used = await this.prisma
+          .$primary()
+          .productImage.findFirst({
+            where: { publicId },
+            select: { id: true },
+          });
+        if (!used) await this.cloudinary.deleteImage(publicId);
+      } catch {
+        // A cleanup failure must not turn a committed edit into a failed request.
+      }
+    }
   }
 
   async delete(input: z.infer<typeof DeleteProductSchema>) {
@@ -308,20 +381,8 @@ export class ProductMutations {
     if (!existing) notFound('Product');
 
     if (input.hard) {
-      // Clean up images from Cloudinary to save space on free tier
-      if (existing.images && existing.images.length > 0) {
-        for (const img of existing.images) {
-          if (img.publicId) {
-            try {
-              await this.cloudinary.deleteImage(img.publicId);
-            } catch {
-              // ignore cloudinary cleanup errors if image is already deleted
-            }
-          }
-        }
-      }
-
       await this.prisma.product.delete({ where: { id: input.id } });
+      await this.cleanupUnusedImages(existing.images);
       await this.invalidateCache();
       return { success: true };
     }
@@ -364,7 +425,7 @@ export class ProductMutations {
 
     if (input.variantId) {
       const updated = await this.prisma.productVariant.update({
-        where: { id: input.variantId },
+        where: { id: input.variantId, productId: input.productId },
         data: {
           color: input.color,
           size: input.size ?? null,
@@ -396,26 +457,31 @@ export class ProductMutations {
       where: { id: input.variantId },
     });
     if (!variant) notFound('Variant');
-    await this.prisma.productVariant.delete({
-      where: { id: input.variantId },
+    const removed = await this.prisma.productVariant.deleteMany({
+      where: {
+        id: input.variantId,
+        orderItems: { none: {} },
+        cartItems: { none: {} },
+      },
     });
+    if (!removed.count)
+      badRequest('This variant is in use. Set its stock to zero instead.');
     await this.invalidateCache();
     return { success: true };
   }
 
   async adjustStock(input: z.infer<typeof AdjustStockSchema>) {
-    const variant = await this.prisma.productVariant.findUnique({
-      where: { id: input.variantId },
+    const updated = await this.prisma.productVariant.updateManyAndReturn({
+      where: {
+        id: input.variantId,
+        stockQty: { gte: Math.max(0, -input.delta) },
+      },
+      data: { stockQty: { increment: input.delta } },
     });
-    if (!variant) notFound('Variant');
-
-    const stockQty = Math.max(0, variant.stockQty + input.delta);
-    const updated = await this.prisma.productVariant.update({
-      where: { id: input.variantId },
-      data: { stockQty },
-    });
+    if (!updated.length)
+      badRequest('Variant unavailable or insufficient stock.');
     await this.invalidateCache();
-    return updated;
+    return updated[0];
   }
 
   async uploadImage(input: z.infer<typeof UploadImageSchema>) {
@@ -453,11 +519,8 @@ export class ProductMutations {
     });
     if (!image) notFound('Image');
 
-    if (input.deleteFromCloudinary && image.publicId) {
-      await this.cloudinary.deleteImage(image.publicId);
-    }
-
     await this.prisma.productImage.delete({ where: { id: input.imageId } });
+    if (input.deleteFromCloudinary) await this.cleanupUnusedImages([image]);
     await this.invalidateCache();
     return { success: true };
   }

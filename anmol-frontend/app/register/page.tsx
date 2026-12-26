@@ -4,13 +4,11 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Form from 'next/form';
-import { GoogleLogin } from '@react-oauth/google';
+import GoogleAuthButton from '@/components/GoogleAuthButton';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/useAuth';
 import { Eye, EyeOff, Mail, Phone, User, Lock, ArrowRight, KeyRound } from 'lucide-react';
 import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
-
-const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -110,26 +108,14 @@ export default function RegisterPage() {
 
           {step === 'REGISTER' && (
             <>
-              {GOOGLE_CLIENT_ID ? <div className="flex justify-center">
-                <GoogleLogin
-                  onSuccess={(credentialResponse) => {
-                    if (credentialResponse.credential) {
-                      setError('');
-                      googleAuthMutation.mutate({ credential: credentialResponse.credential });
-                    }
-                  }}
-                  onError={() => setError('Google sign-in failed. Please try again.')}
-                  text="signup_with"
-                  shape="pill"
-                  size="large"
-                  width={420}
-                  theme="outline"
-                />
-              </div> : (
-                <p className="rounded-xl bg-amber-50 px-4 py-3 text-center text-sm text-amber-700">
-                  Google sign-up is not configured. Please use email/password.
-                </p>
-              )}
+              <GoogleAuthButton
+                text="signup_with"
+                onCredential={(credential) => {
+                  setError('');
+                  googleAuthMutation.mutate({ credential });
+                }}
+                onError={setError}
+              />
 
               <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">

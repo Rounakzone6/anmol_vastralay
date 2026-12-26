@@ -141,9 +141,12 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                         <h3 className="text-sm font-medium text-gray-900">
                           {item.product.name}
                         </h3>
-                        <p className="ml-4 text-sm font-medium text-gray-900">₹{Number(item.price).toFixed(2)}</p>
+                        <p className="ml-4 text-sm font-medium text-gray-900">₹{(Number(item.price) * item.quantity).toFixed(2)}</p>
                       </div>
                       <p className="mt-1 text-sm text-gray-500">Qty: {item.quantity}</p>
+                      {item.variant && (
+                        <p className="mt-1 text-sm text-gray-500">{[item.variant.color, item.variant.size].filter(Boolean).join(' · ')}</p>
+                      )}
                     </div>
                   </div>
                 </li>
@@ -166,10 +169,20 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                   <dt>Subtotal</dt>
                   <dd className="font-medium text-gray-900">₹{subtotal.toFixed(2)}</dd>
                 </div>
-                <div className="flex justify-between">
-                  <dt>Shipping</dt>
-                  <dd className="font-medium text-gray-900">Free</dd>
-                </div>
+                {Number(order.discountAmount) > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <dt>Discount</dt>
+                    <dd className="font-medium">−₹{Number(order.discountAmount).toFixed(2)}</dd>
+                  </div>
+                )}
+                {order.deliveryFee != null && (
+                  <div className="flex justify-between">
+                    <dt>Shipping</dt>
+                    <dd className="font-medium text-gray-900">
+                      {Number(order.deliveryFee) === 0 ? 'Free' : `₹${Number(order.deliveryFee).toFixed(2)}`}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-gray-200 pt-4 text-base font-medium text-gray-900">
                   <dt>Total</dt>
                   <dd>₹{Number(order.totalAmount).toFixed(2)}</dd>

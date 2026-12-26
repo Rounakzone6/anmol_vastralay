@@ -6,6 +6,8 @@ import Link from 'next/link';
 import Script from 'next/script';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/useAuth';
+import { cartIssue } from '@/lib/cartAvailability';
+import { checkoutTotals } from '@/lib/checkout';
 import { ShieldCheck, Truck, ArrowLeft } from 'lucide-react';
 import { ShippingForm } from '@/app/checkout/components/ShippingForm';
 import { PaymentOptions } from '@/app/checkout/components/PaymentOptions';
@@ -22,8 +24,7 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState<string | 'new'>('new');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'RAZORPAY'>('RAZORPAY');
   const [checkoutError, setCheckoutError] = useState('');
-  const [couponCode, setCouponCode] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPercent: number } | null>(null);
 
   const utils = trpc.useUtils();
   const { data: cart, isLoading, isError: cartFailed, refetch: reloadCart } = trpc.cart.getCart.useQuery(undefined, {
@@ -60,14 +61,21 @@ export default function CheckoutPage() {
     }
   }, [addresses]);
 
+  const showOrder = (orderId: string) => {
+    void utils.cart.getCart.invalidate();
+    void utils.order.getOrderHistory.invalidate();
+    void utils.order.getOrderDetails.invalidate({ orderId });
+    router.replace('/orders/' + encodeURIComponent(orderId));
+  };
+
   const verifyPayment = trpc.payment.verifyRazorpayPayment.useMutation({
     onSuccess: (payment) => {
       if (payment.review) {
+        void utils.order.getOrderHistory.invalidate();
         setCheckoutError('Payment received. Your order needs a stock review. Please do not pay again.');
         return;
       }
-      utils.cart.getCart.invalidate();
-      router.push('/profile?tab=orders&success=true');
+      showOrder(payment.orderId);
     },
     onError: (err) => setCheckoutError('Payment verification failed: ' + err.message),
   });
@@ -75,12 +83,11 @@ export default function CheckoutPage() {
   const createOrder = trpc.order.createOrder.useMutation({
     onSuccess: (data) => {
       if (data.method === 'COD') {
-        utils.cart.getCart.invalidate();
-        router.push('/profile?tab=orders&success=true');
+        showOrder(data.orderId);
       } else if (data.method === 'RAZORPAY') {
         // Initialize Razorpay
         const options = {
-          key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'dummy_key_id',
+          key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
           amount: Math.round(data.amount * 100),
           currency: 'INR',
           name: 'Anmol Vastralay',
@@ -145,6 +152,10 @@ export default function CheckoutPage() {
     );
   }
 
+  if (createOrder.data?.method === 'COD' || (verifyPayment.data && !verifyPayment.data.review)) {
+    return <VaultOrderLoader message="Order placed" subtitle="Opening your order details" />;
+  }
+
   if (isLoading) {
     return <VaultOrderLoader message="Loading checkout…" subtitle="Checking your items and delivery" />;
   }
@@ -172,6 +183,15 @@ export default function CheckoutPage() {
     );
   }
 
+  const unavailable = cart.items.find(cartIssue);
+  if (unavailable) {
+    return <section className="atelier" role="alert">
+      <h1 className="display">Review your bag</h1>
+      <p className="my-4">{unavailable.product.name} — {cartIssue(unavailable)}</p>
+      <Link className="text-link" href="/cart">Edit bag</Link>
+    </section>;
+  }
+
   const checkoutKey = JSON.stringify([cart.items.map((i: any) => [i.id, i.quantity, i.product.sellingPrice]), shippingAddress, paymentMethod, appliedCoupon?.code, deliveryCharge]);
   const subtotal = cart.items.reduce(
     (total: number, item: any) => total + Number(item.product.sellingPrice) * item.quantity,
@@ -180,8 +200,13 @@ export default function CheckoutPage() {
 
   const handleCheckoutSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (createOrder.isPending || verifyPayment.isPending || verifyPayment.data) return;
     if (!shippingAddress.trim()) {
       setCheckoutError('Shipping address is required');
+      return;
+    }
+    if (paymentMethod === 'RAZORPAY' && !process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
+      setCheckoutError('Online payment is unavailable. Please choose cash on delivery.');
       return;
     }
     if (paymentMethod === 'RAZORPAY' && !(window as any).Razorpay) {
@@ -194,15 +219,16 @@ export default function CheckoutPage() {
     }
     createOrder.mutate({
       shippingAddress,
-      expectedAmountPaise: Math.round(grandTotal * 100),
+      expectedAmountPaise: totalPaise,
       idempotencyKey: attempt.current.key,
       paymentMethod,
       couponCode: appliedCoupon?.code || undefined,
     });
   };
 
-  const discountAmount = appliedCoupon ? Math.round(subtotal * appliedCoupon.discountPercent) / 100 : 0;
-  const grandTotal = Math.max(0, subtotal - discountAmount) + deliveryCharge;
+  const { totalPaise, discountAmount, finalTotal } = checkoutTotals(
+    subtotal, appliedCoupon?.discountPercent ?? 0, deliveryCharge,
+  );
 
   return (
     <div className="bg-[#faf8f5] min-h-screen py-10">
@@ -243,7 +269,12 @@ export default function CheckoutPage() {
               {checkoutError && (
                 <div className="bg-red-50 rounded-xl border border-red-100 p-4 flex items-start">
                   <ShieldCheck className="h-5 w-5 text-red-500 mr-2 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-red-800 font-medium">{checkoutError}</p>
+                  <p role="alert" className="text-sm text-red-800 font-medium">
+                    {checkoutError}
+                    {verifyPayment.data?.review && (
+                      <Link className="ml-2 underline" href={'/orders/' + encodeURIComponent(verifyPayment.data.orderId)}>View order</Link>
+                    )}
+                  </p>
                 </div>
               )}
 
@@ -255,6 +286,8 @@ export default function CheckoutPage() {
             <OrderSummary
               cart={cart}
               subtotal={subtotal}
+              discountAmount={discountAmount}
+              finalTotal={finalTotal}
               review={verifyPayment.data?.review}
               createOrder={createOrder}
               verifyPayment={verifyPayment}
@@ -262,8 +295,6 @@ export default function CheckoutPage() {
               isMember={isMember}
               deliveryCharge={deliveryCharge}
               planPrice={plan?.price}
-              couponCode={couponCode}
-              setCouponCode={setCouponCode}
               appliedCoupon={appliedCoupon}
               setAppliedCoupon={setAppliedCoupon}
             />

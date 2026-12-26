@@ -13,10 +13,12 @@ import { ProductBasicInfo } from '@/components/product-form-sections/product-bas
 import { ProductPricing } from '@/components/product-form-sections/product-pricing';
 import { ProductVariants, type VariantGroupRow } from '@/components/product-form-sections/product-variants';
 import { ProductOrganization } from '@/components/product-form-sections/product-organization';
+import { parseVariants } from '@/lib/variants';
 
 type ProductFormProps = {
   productId?: string;
 };
+type StoredVariant = { id: string; size: string | null; color: string; stockQty: number };
 
 export function ProductForm({ productId }: ProductFormProps) {
   const { data: product, isLoading, isError } = trpc.product.getById.useQuery(
@@ -33,6 +35,8 @@ function ProductEditor({ productId, product }: ProductFormProps & { product?: Re
   const router = useRouter();
   const utils = trpc.useUtils();
   const isEdit = Boolean(productId);
+  // Use the snapshot that populated the form, even when React Query refetches.
+  const [original] = useState(product);
 
   const { data: categories } = trpc.category.list.useQuery({});
   const [name, setName] = useState(product ? product.name : '');
@@ -171,55 +175,29 @@ function ProductEditor({ productId, product }: ProductFormProps & { product?: Re
       return;
     }
 
-    const filteredVariants = variants.filter((v) => v.color.trim());
-    let mappedVariants: { color:string; size?:string; stockQty:number }[] = [];
-
-    if (filteredVariants.length === 0) {
-      mappedVariants = [
-        {
-          color: 'Standard',
-          size: kind === 'SAREE' ? undefined : 'Free Size',
-          stockQty: 10,
-        },
-      ];
-    } else {
-      mappedVariants = filteredVariants.flatMap((v) => {
-        const color = v.color.trim();
-        if (kind === 'SAREE') {
-          return [{ color, stockQty: Number(v.stockQtys.trim()) || 0 }];
-        } else {
-          const sizesArr = v.sizes.split(',').map((s) => s.trim()).filter(Boolean);
-          const stocksArr = v.stockQtys.split(',').map((s) => s.trim()).filter(Boolean);
-
-          if (sizesArr.length === 0) {
-            return [
-              {
-                color,
-                size: 'Free Size',
-                stockQty: Number(stocksArr[0]) || 0,
-              },
-            ];
-          }
-
-          return sizesArr.map((size, idx) => ({
-            color,
-            size,
-            stockQty: Number(stocksArr[idx]) || 0,
-          }));
-        }
-      });
+    const parsed = parseVariants(variants, kind);
+    if ('error' in parsed) {
+      toast.error(parsed.error);
+      return;
     }
+    const unchanged = original && kind === original.kind &&
+      original.variants.length === parsed.variants.length &&
+      parsed.variants.every(row => original.variants.some((v: StoredVariant) =>
+        v.color === row.color && (v.size ?? undefined) === row.size && v.stockQty === row.stockQty));
+    const sameImages = original && original.images.length === imageUrls.length &&
+      imageUrls.every((image, i) => image.url === original.images[i].url &&
+        (original.images[i].altText || undefined) === image.altText);
 
     const payload = {
       name: name.trim(),
       brand: brand?.trim() || undefined,
       categoryId,
-      subcategoryId: subcategoryId || undefined,
+      subcategoryId: subcategoryId || null,
 
       kind,
-      description: description?.trim() || undefined,
-      metaTitle: metaTitle?.trim() || undefined,
-      metaDescription: metaDescription?.trim() || undefined,
+      description: description?.trim() || null,
+      metaTitle: metaTitle?.trim() || null,
+      metaDescription: metaDescription?.trim() || null,
       netPrice: priceNum,
       discountPercent: Number(discountPercent) || 0,
       allowsExtraSaya: kind === 'SAREE' ? allowsExtraSaya : false,
@@ -227,12 +205,16 @@ function ProductEditor({ productId, product }: ProductFormProps & { product?: Re
         kind === 'SAREE' && allowsExtraSaya && extraSayaPrice
           ? Number(extraSayaPrice)
           : undefined,
-      variants: mappedVariants,
-      imageUrls,
+      variants: unchanged ? undefined : parsed.variants,
+      imageUrls: sameImages ? undefined : imageUrls,
     };
 
     if (isEdit) {
-      update.mutate({ id: productId!, ...payload });
+      update.mutate({
+        id: productId!,
+        ...payload,
+        expectedVariants: unchanged ? undefined : original?.variants.map(({ id, stockQty }: StoredVariant) => ({ id, stockQty })),
+      });
     } else {
       create.mutate(payload);
     }

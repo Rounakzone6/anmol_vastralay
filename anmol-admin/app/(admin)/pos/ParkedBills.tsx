@@ -1,6 +1,7 @@
 import type { Register } from './useRegister';
 import { Pause, Play, X } from 'lucide-react';
 import { RegisterDialog } from './RegisterDialog';
+import { billTotals } from './billing';
 
 export function ParkedBills({
   heldCarts,
@@ -37,9 +38,8 @@ export function ParkedBills({
             ) : (
               <div className="space-y-2.5 max-h-80 overflow-y-auto custom-scrollbar">
                 {heldCarts.map((h) => {
-                  const heldTotal = h.items.reduce(
-                    (s, it) => s + it.price * it.quantity,
-                    0,
+                  const { grandTotal: heldTotal } = billTotals(
+                    h.items, h.discountType, h.discountAmount, h.taxRate,
                   );
                   return (
                     <div

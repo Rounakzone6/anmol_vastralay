@@ -66,6 +66,7 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@anmolvastralay.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ADMIN_URL: ${ADMIN_URL:-http://localhost:3002}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}

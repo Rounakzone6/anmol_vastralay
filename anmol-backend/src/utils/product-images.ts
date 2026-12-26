@@ -5,6 +5,7 @@ export const MAX_PRODUCT_IMAGES = 4;
 export type ProductImageInput = {
   url: string;
   publicId?: string;
+  altText?: string | null;
   sortOrder?: number;
 };
 
@@ -29,6 +30,7 @@ export function validateProductImages(
   return list.map((img, i) => ({
     url: img.url,
     publicId: img.publicId,
+    altText: img.altText,
     sortOrder: img.sortOrder ?? i,
   }));
 }

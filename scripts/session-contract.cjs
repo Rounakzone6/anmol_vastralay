@@ -39,12 +39,14 @@ for (const app of ['anmol-admin', 'anmol-frontend']) {
     assert.equal((await localPost('http://127.0.0.1:3148')).status, 200);
     assert.equal((await localPost('http://127.0.0.1:3147')).status, 403);
     assert.equal((await localPost('http://localhost:3148')).status, 403);
-    const response = await call('auth.verifyOtp');
-    assert.equal(received, 'Bearer session-value');
-    assert.equal((await response.json())[0].result.data.token, undefined);
-    assert.equal(response.cookies.get(cookie).value, 'session-value');
-    assert.match(response.headers.get('set-cookie'), /HttpOnly/i);
-    assert.match(response.headers.get('set-cookie'), /Secure/i);
+    for (const procedure of admin ? ['auth.verifyOtp'] : ['auth.verifyOtp', 'auth.googleAuth']) {
+      const response = await call(procedure);
+      assert.equal(received, 'Bearer session-value');
+      assert.deepEqual((await response.json())[0].result.data, { user: { role } });
+      assert.equal(response.cookies.get(cookie).value, 'session-value');
+      assert.match(response.headers.get('set-cookie'), /HttpOnly/i);
+      assert.match(response.headers.get('set-cookie'), /Secure/i);
+    }
     assert.equal((await call('logout')).cookies.get(cookie).maxAge, 0);
     if (admin) {
       upstream.mock.mockImplementation(async () =>

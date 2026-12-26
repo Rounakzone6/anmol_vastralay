@@ -132,14 +132,25 @@ export function useRegister() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  useEffect(() => {
-    if (!storageReady.current) return;
+  function saveHeldCarts(next: HeldCart[]) {
+    if (!storageReady.current) {
+      toast.error('Parked bills unavailable. Check register storage.');
+      return false;
+    }
     try {
-      localStorage.setItem('anmol_pos_held_carts', JSON.stringify(heldCarts));
+      const current = localStorage.getItem('anmol_pos_held_carts') ?? '[]';
+      if (JSON.stringify(JSON.parse(current)) !== JSON.stringify(heldCarts)) {
+        toast.error('Parked bills changed in another tab. Please check that register.');
+        return false;
+      }
+      localStorage.setItem('anmol_pos_held_carts', JSON.stringify(next));
+      setHeldCarts(next);
+      return true;
     } catch {
       toast.error('Parked bills could not be saved.');
+      return false;
     }
-  }, [heldCarts]);
+  }
 
   // Recent Bills Modal & Drawer
   const [showRecentModal, setShowRecentModal] = useState(false);
@@ -330,7 +341,12 @@ export function useRegister() {
   const handleBarcodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = barcodeInput.trim();
-    if (!code) return;
+    if (!code || createOrder.isPending) return;
+    if (barcodeLookup.isPending) {
+      toast.info('Wait for the previous scan and press Enter again.');
+      return;
+    }
+    setBarcodeInput('');
 
     try {
       const result = await barcodeLookup.mutateAsync({ code });
@@ -349,7 +365,6 @@ export function useRegister() {
         } else {
           toast.warning(`No active variants found for ${result.product.name}`);
         }
-        setBarcodeInput('');
         barcodeRef.current?.focus();
       } else {
         toast.error(`Barcode/SKU "${code}" not found in catalog`);
@@ -362,13 +377,8 @@ export function useRegister() {
   };
 
   // ─── Hold & Resume Cart System ─────────────────────────────────────────────
-  const holdCurrentCart = () => {
-    if (cart.length === 0) {
-      toast.warning('Cart is empty, nothing to hold');
-      return;
-    }
-
-    const newHold: HeldCart = {
+  function snapshotBill(): HeldCart {
+    return {
       id: `HOLD-${crypto.randomUUID().slice(0, 8)}`,
       customerName: customerName || 'Guest Customer',
       customerPhone,
@@ -380,23 +390,33 @@ export function useRegister() {
       heldAt: new Date(),
     };
 
-    setHeldCarts((prev) => [newHold, ...prev]);
-    setCart([]);
-    setCustomerPhone('');
-    setCustomerName('');
-    setDiscountVal(0);
-    setCashEntry(null);
-    setSplitCash(0);
-    setSplitUPI(0);
-    setCashierNotes('');
+  }
+
+  function busy() {
+    if (createOrder.isPending) return true;
+    if (!barcodeLookup.isPending) return false;
+    toast.info('Wait for the barcode lookup to finish.');
+    return true;
+  }
+
+  const holdCurrentCart = () => {
+    if (busy()) return;
+    if (cart.length === 0) {
+      toast.warning('Cart is empty, nothing to hold');
+      return;
+    }
+    const newHold = snapshotBill();
+    if (!saveHeldCarts([newHold, ...heldCarts])) return;
+    clearBill();
     toast.info(`Cart parked as ${newHold.id}! Ready for next customer.`);
   };
 
   const resumeHeldCart = (held: HeldCart) => {
-    if (cart.length > 0) {
-      // Auto-hold current cart before loading selected one
-      holdCurrentCart();
-    }
+    if (busy()) return;
+    // Persist the entire swap before changing the active bill.
+    const next = heldCarts.filter((c) => c.id !== held.id);
+    if (cart.length) next.unshift(snapshotBill());
+    if (!saveHeldCarts(next)) return;
 
     setCashEntry(null);
     setSplitCash(0);
@@ -411,13 +431,13 @@ export function useRegister() {
     setTaxRate(held.taxRate);
     setPaymentMethod(held.paymentMethod);
 
-    setHeldCarts((prev) => prev.filter((c) => c.id !== held.id));
     setShowHeldModal(false);
     toast.success(`Resumed held cart ${held.id}`);
   };
 
   // ─── Checkout Execution ────────────────────────────────────────────────────
   const handleCheckout = (isEstimate: boolean = false) => {
+    if (busy()) return;
     if (cart.length === 0) {
       toast.error('Cart is empty!');
       return;
@@ -443,7 +463,6 @@ export function useRegister() {
           ]
         : undefined;
 
-    if (createOrder.isPending) return;
     const fingerprint = JSON.stringify([
       cart,
       customerPhone,
@@ -519,6 +538,7 @@ export function useRegister() {
   const categories = useMemo(() => categoriesData || [], [categoriesData]);
 
   function clearBill() {
+    if (busy()) return;
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');

@@ -7,6 +7,8 @@ import { trpc } from '@/lib/trpc';
 export function OrderSummary({
   cart,
   subtotal,
+  discountAmount,
+  finalTotal,
   review,
   createOrder,
   verifyPayment,
@@ -14,8 +16,6 @@ export function OrderSummary({
   isMember = false,
   deliveryCharge = 20,
   planPrice,
-  couponCode,
-  setCouponCode,
   appliedCoupon,
   setAppliedCoupon,
 }: any) {
@@ -23,13 +23,10 @@ export function OrderSummary({
   const [couponError, setCouponError] = useState('');
   const [isValidating, setIsValidating] = useState(false);
 
-  const discountAmount = appliedCoupon ? Math.round(subtotal * appliedCoupon.discountPercent) / 100 : 0;
-  const finalTotal = Math.max(0, subtotal - discountAmount) + (isMember ? 0 : deliveryCharge);
-
   const utils = trpc.useUtils();
 
   const handleApplyCoupon = async () => {
-    if (!couponInput.trim()) return;
+    if (isValidating || !couponInput.trim()) return;
     setIsValidating(true);
     setCouponError('');
     try {
@@ -38,10 +35,7 @@ export function OrderSummary({
         setAppliedCoupon({
           code: res.code,
           discountPercent: res.discountPercent,
-          discountAmount: (subtotal * res.discountPercent) / 100,
-          description: res.description,
         });
-        setCouponCode?.(res.code);
         setCouponInput('');
       } else {
         setCouponError(res.description);
@@ -55,7 +49,6 @@ export function OrderSummary({
 
   const handleRemoveCoupon = () => {
     setAppliedCoupon(null);
-    setCouponCode?.('');
     setCouponError('');
   };
 
@@ -93,6 +86,9 @@ export function OrderSummary({
                     </p>
                   </div>
                 </div>
+                {item.variant && (
+                  <p className="mt-1 text-xs text-gray-600">{[item.variant.color, item.variant.size].filter(Boolean).join(' · ')}</p>
+                )}
                 <div className="flex flex-1 items-end justify-between text-sm mt-2">
                   <p className="text-gray-500">Qty: {item.quantity}</p>
                   <p className="text-gray-400 text-xs line-through">
@@ -219,7 +215,7 @@ export function OrderSummary({
         <div className="mt-6">
           <button
             type="submit" form="checkout-form"
-            disabled={review || createOrder.isPending || verifyPayment.isPending}
+            disabled={isValidating || review || createOrder.isPending || verifyPayment.isPending}
             className="w-full flex justify-center items-center py-4 px-4 border border-transparent rounded-xl shadow-lg text-base font-bold text-white bg-[#85142b] hover:bg-[#6c1023] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#85142b] disabled:opacity-70 transition-all transform hover:-translate-y-0.5"
           >
             {createOrder.isPending || verifyPayment.isPending ? (

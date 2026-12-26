@@ -55,7 +55,17 @@ export const ProductSlugSchema = z.object({ slug: z.string() });
 
 export const UpdateProductSchema = productBaseSchema
   .partial()
-  .extend({ id: z.string() })
+  .extend({
+    id: z.string(),
+    expectedVariants: z
+      .array(
+        z.object({
+          id: z.string(),
+          stockQty: z.number().int().nonnegative(),
+        }),
+      )
+      .optional(),
+  })
   .required({ id: true });
 
 export const DeleteProductSchema = z.object({

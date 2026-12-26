@@ -103,19 +103,17 @@ export class OrderService {
     let discountAmount = 0;
     let appliedCoupon: string | null = null;
     if (input.couponCode) {
-      const normCoupon = input.couponCode.trim().toUpperCase();
-      if (normCoupon === 'COMEBACK15') {
-        discountAmount = Math.round(((totalAmount * 15) / 100) * 100) / 100;
-        appliedCoupon = 'COMEBACK15';
-      } else if (normCoupon === 'COMEBACK5') {
-        discountAmount = Math.round(((totalAmount * 5) / 100) * 100) / 100;
-        appliedCoupon = 'COMEBACK5';
-      } else {
+      const coupon = this.validateCoupon(input.couponCode);
+      if (!coupon.valid) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: `Invalid or expired coupon code: ${input.couponCode}`,
         });
       }
+      const subtotalPaise = Math.round(totalAmount * 100);
+      discountAmount =
+        Math.round((subtotalPaise * coupon.discountPercent) / 100) / 100;
+      appliedCoupon = coupon.code;
     }
 
     totalAmount = Math.max(0, totalAmount - discountAmount);
@@ -319,6 +317,8 @@ export class OrderService {
         status: true,
         reconciliationNote: true,
         totalAmount: true,
+        deliveryFee: true,
+        discountAmount: true,
         shippingAddress: true,
         invoiceUrl: true,
         createdAt: true,
@@ -402,21 +402,42 @@ export class OrderService {
     });
   }
 
-  async adminUpdateOrderStatus(input: z.infer<typeof UpdateOrderStatusSchema>) {
+  private async changeOrderStatus(
+    input: z.infer<typeof UpdateOrderStatusSchema>,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR UPDATE`;
-      const current = await tx.order.findUnique({
+      const record = await tx.order.findUnique({
         where: { id: input.orderId },
-        select: {
-          status: true,
-          reconciliationNote: true,
-          payments: { select: { paymentMethod: true } },
+        include: {
+          payments: { select: { paymentMethod: true, status: true } },
         },
       });
+      if (!record) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
+      }
+      const { payments, ...current } = record;
+      if (current.status === input.status) {
+        return { order: current, changed: false };
+      }
+      const stages = [
+        'PENDING',
+        'PROCESSING',
+        'SHIPPED',
+        'DELIVERED',
+        'CANCELLED',
+      ];
+      const stage = stages.indexOf(current.status);
+      if (stage < 0 || stages.indexOf(input.status) < stage) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Order status cannot move backwards.',
+        });
+      }
       if (
-        current?.reconciliationNote ||
-        ((current?.status === 'PENDING' || current?.status === 'CANCELLED') &&
-          current.payments.some((p) => p.paymentMethod === 'RAZORPAY') &&
+        current.reconciliationNote ||
+        (current.status === 'PENDING' &&
+          payments.some((p) => p.paymentMethod === 'RAZORPAY') &&
           input.status !== 'CANCELLED')
       ) {
         throw new TRPCError({
@@ -424,18 +445,42 @@ export class OrderService {
           message: 'Online payment or stock reconciliation is pending.',
         });
       }
-      if (!current) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' });
+
+      const cancelling = input.status === 'CANCELLED';
+      const paidOnline = payments.some(
+        (p) => p.paymentMethod === 'RAZORPAY' && p.status === 'COMPLETED',
+      );
+      // Only processing orders have allocated, unshipped stock. The order
+      // lock makes returning it and recording the cancellation one operation.
+      if (
+        cancelling &&
+        current.source === 'ONLINE' &&
+        current.status === 'PROCESSING' &&
+        (paidOnline || payments.some((p) => p.paymentMethod === 'COD'))
+      ) {
+        const lines = await tx.orderItem.findMany({
+          where: { orderId: current.id, variantId: { not: null } },
+          select: { variantId: true, productId: true, quantity: true },
+          orderBy: { variantId: 'asc' },
+        });
+        for (const line of lines) {
+          await tx.productVariant.update({
+            where: { id: line.variantId!, productId: line.productId },
+            data: { stockQty: { increment: line.quantity } },
+          });
+        }
       }
 
-      if (current.status === input.status) {
-        return tx.order.findUnique({ where: { id: input.orderId } });
-      }
-
-      return tx.order.update({
+      const order = await tx.order.update({
         where: { id: input.orderId },
         data: {
           status: input.status,
+          ...(cancelling && { fulfillmentPending: false }),
+          ...(cancelling &&
+            paidOnline && {
+              reconciliationNote:
+                'Paid order cancelled. Review refund with Razorpay.',
+            }),
           statusHistory: {
             create: {
               status: input.status,
@@ -444,16 +489,20 @@ export class OrderService {
           },
         },
       });
+      return { order, changed: true };
     });
+  }
+
+  async adminUpdateOrderStatus(input: z.infer<typeof UpdateOrderStatusSchema>) {
+    return (await this.changeOrderStatus(input)).order;
   }
 
   // After the transaction completes, emit events based on the new status
   async adminUpdateOrderStatusWithEvents(
     input: z.infer<typeof UpdateOrderStatusSchema>,
   ) {
-    const order = await this.adminUpdateOrderStatus(input);
-
-    if (!order) return order;
+    const { order, changed } = await this.changeOrderStatus(input);
+    if (!changed) return order;
 
     if (input.status === 'PROCESSING') {
       this.eventEmitter.emit('order.processing', { orderId: order.id });

@@ -1,15 +1,13 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Trash2, Plus, Minus } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/useAuth';
+import { cartIssue } from '@/lib/cartAvailability';
 
 export default function CartPage() {
-  const router = useRouter();
   const { isAuthenticated, isHydrated } = useAuth();
   
   const utils = trpc.useUtils();
@@ -34,7 +32,7 @@ export default function CartPage() {
     onSuccess: () => utils.cart.getCart.invalidate(),
   });
 
-  // Checkout logic moved to /checkout page
+  const updating = updateQuantity.isPending || removeFromCart.isPending;
 
   if (!isHydrated) {
     return <div className="p-8 text-center">Loading...</div>;
@@ -74,6 +72,7 @@ export default function CartPage() {
     );
   }
 
+  const needsReview = cart.items.some(cartIssue);
   const subtotal = cart.items.reduce(
     (total, item) => total + Number(item.product.sellingPrice) * item.quantity,
     0
@@ -115,6 +114,7 @@ export default function CartPage() {
                         </h3>
                       </div>
                       {item.variant && <p className="mt-2 text-sm text-gray-600">{[item.variant.color, item.variant.size].filter(Boolean).join(' · ')}</p>}
+                      {cartIssue(item) && <p className="mt-2 text-sm text-red-700">{cartIssue(item)}</p>}
                       <p className="mt-2 font-semibold text-[#85142b]">₹{Number(item.product.sellingPrice)}</p>
                     </div>
 
@@ -124,7 +124,7 @@ export default function CartPage() {
                           type="button"
                           className="p-3 text-gray-600 hover:text-gray-900"
                           aria-label={"Decrease " + item.product.name} onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity - 1 })}
-                          disabled={updateQuantity.isPending}
+                          disabled={updating}
                         >
                           <Minus size={16} />
                         </button>
@@ -133,7 +133,7 @@ export default function CartPage() {
                           type="button"
                           className="p-3 text-gray-600 hover:text-gray-900"
                           aria-label={"Increase " + item.product.name} onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity + 1 })}
-                          disabled={updateQuantity.isPending}
+                          disabled={updating || !!cartIssue(item) || item.quantity === item.variant?.stockQty}
                         >
                           <Plus size={16} />
                         </button>
@@ -143,7 +143,7 @@ export default function CartPage() {
                         <button
                           type="button"
                           className="-m-2 p-2 text-gray-400 hover:text-red-500"
-                          aria-label={"Remove " + item.product.name} disabled={removeFromCart.isPending} onClick={() => removeFromCart.mutate({ cartItemId: item.id })}
+                          aria-label={"Remove " + item.product.name} disabled={updating} onClick={() => removeFromCart.mutate({ cartItemId: item.id })}
                         >
                           <Trash2 size={20} />
                         </button>
@@ -200,12 +200,19 @@ export default function CartPage() {
           )}
 
           <div className="mt-6">
-            <Link
+            {(updateQuantity.isError || removeFromCart.isError) && (
+              <p role="alert" className="mb-3 text-sm text-red-700">Could not update your bag. Please try again.</p>
+            )}
+            {updating || needsReview ? (
+              <p role="status" className="text-sm font-medium text-gray-700">
+                {updating ? 'Updating your bag…' : 'Review the unavailable items before checkout.'}
+              </p>
+            ) : <Link
               href="/checkout"
               className="w-full flex items-center justify-center rounded-md border border-transparent bg-[#85142b] px-4 py-3 text-base font-medium text-white shadow-sm hover:bg-[#6c1023] focus:outline-none focus:ring-2 focus:ring-[#85142b] focus:ring-offset-2"
             >
               Proceed to Checkout
-            </Link>
+            </Link>}
           </div>
         </section>
       </div>
