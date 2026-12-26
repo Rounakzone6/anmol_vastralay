@@ -1,3 +1,4 @@
+// @ts-ignore Node.js supplies node:http at runtime; install @types/node for full editor type checking.
 import http from 'node:http';
 import { config } from './config.js';
 import { createChatResponse } from './assistant.js';
