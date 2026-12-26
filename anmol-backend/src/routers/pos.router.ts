@@ -173,17 +173,23 @@ export const posRouter = router({
           .array(
             z.object({
               method: z.enum(['CASH', 'OFFLINE_UPI', 'CARD_SWIPE']),
-              amount: z.number().min(0),
+              amount: z.number().min(0).multipleOf(0.01),
               reference: z.string().optional(),
             }),
           )
           .optional(),
         customerName: z.string().optional(),
-        customerPhone: z.string().optional(),
+        customerPhone: z
+          .string()
+          .trim()
+          .regex(/^\d{10}$/)
+          .optional(),
         isEstimate: z.boolean().default(false),
-        discountAmount: z.number().min(0).default(0),
-        taxRate: z.number().min(0).default(0), // GST percentage (5, 12, or 18)
-        cashTendered: z.number().optional(),
+        discountAmount: z.number().min(0).multipleOf(0.01).default(0),
+        taxRate: z
+          .union([z.literal(0), z.literal(5), z.literal(12), z.literal(18)])
+          .default(0), // GST percentage (5, 12, or 18)
+        cashTendered: z.number().nonnegative().multipleOf(0.01).optional(),
         upiReference: z.string().optional(),
         sendWhatsApp: z.boolean().default(false),
         notes: z.string().optional(),
@@ -213,7 +219,7 @@ export const posRouter = router({
           netPrice: true,
           discountPercent: true,
           name: true,
-          variants: { select: { id: true } },
+          variants: { select: { id: true, color: true, size: true } },
         },
       });
 
@@ -244,7 +250,13 @@ export const posRouter = router({
         subtotal += authoritativePrice * item.quantity;
         return {
           ...item,
-          name: item.name || product.name,
+          name: product.name,
+          color:
+            product.variants.find((v) => v.id === item.variantId)?.color ??
+            undefined,
+          size:
+            product.variants.find((v) => v.id === item.variantId)?.size ??
+            undefined,
           price: authoritativePrice,
         };
       });
@@ -276,7 +288,7 @@ export const posRouter = router({
         });
       }
       // Step D: Payment Tender Validation
-      if (input.paymentMethod === 'SPLIT') {
+      if (!input.isEstimate && input.paymentMethod === 'SPLIT') {
         if (!input.splitPayments || input.splitPayments.length === 0) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
@@ -293,6 +305,7 @@ export const posRouter = router({
         }
       } else if (input.paymentMethod === 'CASH') {
         if (
+          !input.isEstimate &&
           input.cashTendered !== undefined &&
           input.cashTendered < totalAmount
         ) {
@@ -558,6 +571,7 @@ export const posRouter = router({
         select: {
           id: true,
           invoiceNumber: true,
+          discountAmount: true,
           totalAmount: true,
           status: true,
           createdAt: true,
@@ -579,7 +593,24 @@ export const posRouter = router({
 
       return orders.map((o) => ({
         id: o.id,
+        status: o.status,
         invoiceNumber: o.invoiceNumber || o.id.slice(-8).toUpperCase(),
+        subtotal:
+          o.items.reduce(
+            (sum, line) =>
+              sum + Math.round(Number(line.price) * 100) * line.quantity,
+            0,
+          ) / 100,
+        discountAmount: Number(o.discountAmount ?? 0),
+        taxAmount:
+          (Math.round(Number(o.totalAmount) * 100) +
+            Math.round(Number(o.discountAmount ?? 0) * 100) -
+            o.items.reduce(
+              (sum, line) =>
+                sum + Math.round(Number(line.price) * 100) * line.quantity,
+              0,
+            )) /
+          100,
         totalAmount: Number(o.totalAmount),
         customerName: o.user?.name || 'Walk-in Customer',
         customerPhone: o.user?.phone || '',
@@ -591,7 +622,10 @@ export const posRouter = router({
           color: it.variant?.color,
           size: it.variant?.size,
         })),
-        paymentMethod: o.payments[0]?.paymentMethod || 'CASH',
+        paymentMethod:
+          o.payments.length > 1
+            ? 'SPLIT'
+            : o.payments[0]?.paymentMethod || 'CASH',
         transactionId: o.payments[0]?.transactionId || null,
         createdAt: o.createdAt,
       }));
@@ -602,7 +636,7 @@ export const posRouter = router({
     .input(z.object({ orderId: z.string() }))
     .query(async ({ ctx, input }) => {
       const order = await ctx.prisma.order.findUnique({
-        where: { id: input.orderId },
+        where: { id: input.orderId, source: 'POS' },
         include: {
           user: true,
           items: {
@@ -623,10 +657,10 @@ export const posRouter = router({
         storeInfo: {
           name: 'ANMOL VASTRALAY',
           tagline: 'Traditional & Designer Ethnic Wear',
-          address: 'Main Market Road, Gopalganj, Bihar - 841428',
-          gstin: '10AAACB1234F1Z5',
-          hsnDefault: '5407 (Silk/Synthetic Fabrics)',
-          phone: '+91 98765 43210',
+          address: process.env.STORE_ADDRESS || '',
+          gstin: process.env.STORE_GSTIN || '',
+          hsnDefault: process.env.STORE_HSN || '',
+          phone: process.env.STORE_PHONE || '',
           receiptLayout: '80mm Thermal Receipt (ESC/POS Compatible)',
         },
         invoiceNumber: order.invoiceNumber || order.id.slice(-8).toUpperCase(),

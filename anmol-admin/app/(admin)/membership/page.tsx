@@ -8,28 +8,30 @@ import { Crown, Truck, ShieldCheck, IndianRupee, Save, Calendar, CheckCircle2, S
 import { toast } from 'sonner';
 
 export default function MembershipAdminPage() {
-  const [name, setName] = useState('');
-  const [price, setPrice] = useState('1');
-  const [durationDays, setDurationDays] = useState('365');
-  const [deliveryCharge, setDeliveryCharge] = useState('20');
+  const [nameDraft, setName] = useState<string>();
+  const [priceDraft, setPrice] = useState<string>();
+  const [durationDaysDraft, setDurationDays] = useState<string>();
+  const [deliveryChargeDraft, setDeliveryCharge] = useState<string>();
   const [searchMember, setSearchMember] = useState('');
 
   const { data: plan, isLoading: isPlanLoading, refetch: refetchPlan } = trpc.membership.getPlan.useQuery();
   const { data: members, isLoading: isMembersLoading } = trpc.membership.adminGetMembers.useQuery();
 
+  const name = nameDraft ?? (plan?.name || 'Anmol VIP Royal Club');
+  const price = priceDraft ?? (String(plan?.price ?? 1));
+  const durationDays = durationDaysDraft ?? (String(plan?.durationDays ?? 365));
+  const deliveryCharge = deliveryChargeDraft ?? (String(plan?.deliveryCharge ?? 20));
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (plan) {
-      setName(plan.name || 'Anmol VIP Royal Club');
-      setPrice(String(plan.price ?? 1));
-      setDurationDays(String(plan.durationDays ?? 365));
-      setDeliveryCharge(String(plan.deliveryCharge ?? 20));
-    }
-  }, [plan]);
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const updateMutation = trpc.membership.adminUpdatePlan.useMutation({
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success('VIP Membership plan updated successfully!');
-      refetchPlan();
+      await refetchPlan();
+      setName(undefined); setPrice(undefined); setDurationDays(undefined); setDeliveryCharge(undefined);
     },
     onError: (err) => {
       toast.error(err.message || 'Failed to update plan');
@@ -63,14 +65,14 @@ export default function MembershipAdminPage() {
     });
   };
 
-  const filteredMembers = (members || []).filter((m: any) => {
+  const filteredMembers = (members || []).filter((m) => {
     if (!searchMember.trim()) return true;
     const q = searchMember.toLowerCase();
     return (
-      m.user?.name?.toLowerCase().includes(q) ||
-      m.user?.phone?.toLowerCase().includes(q) ||
-      m.user?.email?.toLowerCase().includes(q) ||
-      m.razorpayPaymentId?.toLowerCase().includes(q)
+      m.userName?.toLowerCase().includes(q) ||
+      m.userPhone?.toLowerCase().includes(q) ||
+      m.userEmail?.toLowerCase().includes(q) ||
+      m.transactionId?.toLowerCase().includes(q)
     );
   });
 
@@ -269,27 +271,27 @@ export default function MembershipAdminPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-slate-600">
+                  <div className="ledger" tabIndex={0} role="region" aria-label="VIP Membership & Delivery Settings table"><table aria-label="VIP Membership & Delivery Settings" className="w-full text-left text-xs text-slate-600">
                     <thead className="bg-slate-50 text-slate-700 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
                       <tr>
-                        <th className="py-3 px-3">Customer</th>
-                        <th className="py-3 px-3">Paid (₹)</th>
-                        <th className="py-3 px-3">Status</th>
-                        <th className="py-3 px-3">Valid Until</th>
-                        <th className="py-3 px-3">Transaction ID</th>
+                        <th scope="col" className="py-3 px-3">Customer</th>
+                        <th scope="col" className="py-3 px-3">Paid (₹)</th>
+                        <th scope="col" className="py-3 px-3">Status</th>
+                        <th scope="col" className="py-3 px-3">Valid Until</th>
+                        <th scope="col" className="py-3 px-3">Transaction ID</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredMembers.map((m: any) => {
-                        const isExpired = new Date(m.endDate).getTime() < Date.now();
+                      {filteredMembers.map((m) => {
+                        const isExpired = new Date(m.endDate).getTime() < now;
                         return (
                           <tr key={m.id} className="hover:bg-slate-50/70 transition-colors">
                             <td className="py-3 px-3">
-                              <div className="font-semibold text-slate-900">{m.user?.name || 'Customer'}</div>
-                              <div className="text-[11px] text-slate-500">{m.user?.phone || m.user?.email || 'N/A'}</div>
+                              <div className="font-semibold text-slate-900">{m.userName || 'Customer'}</div>
+                              <div className="text-[11px] text-slate-500">{m.userPhone || m.userEmail || 'N/A'}</div>
                             </td>
                             <td className="py-3 px-3 font-semibold text-slate-900">
-                              ₹{Number(m.pricePaid || 0).toFixed(2)}
+                              ₹{Number(m.amount || 0).toFixed(2)}
                             </td>
                             <td className="py-3 px-3">
                               {isExpired ? (
@@ -308,13 +310,13 @@ export default function MembershipAdminPage() {
                               })}
                             </td>
                             <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
-                              {m.razorpayPaymentId || m.razorpayOrderId || 'N/A'}
+                              {m.transactionId || 'N/A'}
                             </td>
                           </tr>
                         );
                       })}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </CardContent>

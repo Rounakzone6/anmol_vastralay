@@ -20,13 +20,17 @@ export const categoryRouter = router({
   list: publicProcedure
     .input(ListCategorySchema.optional())
     .query(async ({ ctx, input }) => {
-      return ctx.services.category.list(input);
+      const staff = ctx.user?.role === 'ADMIN' || ctx.user?.role === 'STAFF';
+      return ctx.services.category.list(
+        staff ? input : { ...input, includeInactive: false },
+      );
     }),
 
   getById: publicProcedure
     .input(CategoryIdSchema)
     .query(async ({ ctx, input }) => {
-      return ctx.services.category.getById(input.id);
+      const staff = ctx.user?.role === 'ADMIN' || ctx.user?.role === 'STAFF';
+      return ctx.services.category.getById(input.id, staff);
     }),
 
   getBySlug: publicProcedure

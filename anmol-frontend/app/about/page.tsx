@@ -61,7 +61,7 @@ export default function AboutPage() {
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_0.9fr] lg:px-8 lg:py-24">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.25em] text-[#f3bd9d]">Our store</p>
-            <h1 className="mt-4 max-w-2xl text-4xl font-extrabold tracking-tight sm:text-6xl">
+            <h1 className="display mb-5">
               Style for every occasion, close to home.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/75">
@@ -91,7 +91,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <main className="mx-auto max-w-7xl space-y-20 px-4 pt-16 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-20 px-4 pt-16 sm:px-6 lg:px-8">
         <section>
           <div className="flex items-end justify-between gap-4">
             <div>
@@ -249,7 +249,7 @@ export default function AboutPage() {
             </div>
           </div>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

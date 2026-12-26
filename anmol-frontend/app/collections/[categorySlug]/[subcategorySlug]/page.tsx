@@ -6,15 +6,15 @@ import { pageMetadata, absoluteUrl, jsonLd } from '@/lib/seo';
 
 type Subcategory = { id: string; name: string; slug: string; description?: string | null; metaTitle?: string | null; metaDescription?: string | null };
 type Category = { name: string; slug: string; subcategories: Subcategory[] };
-type ProductList = { items: any[]; total: number };
+type ProductList = { items: React.ComponentProps<typeof ProductCard>["product"][]; total: number; totalPages: number };
 
 export async function generateMetadata({ params }: { params: Promise<{ categorySlug: string, subcategorySlug: string }> }) {
   const { categorySlug, subcategorySlug } = await params;
   const category = await fetchPublicTrpc<Category>('category.getBySlug', { slug: categorySlug });
   const subcategory = category?.subcategories?.find(s => s.slug === subcategorySlug);
-  
+
   if (!category || !subcategory) return { title: 'Subcategory not found', robots: { index: false, follow: false } };
-  
+
   return pageMetadata({
     title: subcategory.metaTitle || `${subcategory.name} in ${category.name} | Anmol Vastralay`,
     description: subcategory.metaDescription || subcategory.description || `Shop the latest ${subcategory.name.toLowerCase()} in ${category.name.toLowerCase()} at Anmol Vastralay.`,
@@ -28,20 +28,22 @@ export async function generateMetadata({ params }: { params: Promise<{ categoryS
   });
 }
 
-export default async function SubcategoryPage({ params }: { params: Promise<{ categorySlug: string, subcategorySlug: string }> }) {
+export default async function SubcategoryPage({ params, searchParams }: { searchParams: Promise<{page?: string}>; params: Promise<{ categorySlug: string, subcategorySlug: string }> }) {
   const { categorySlug, subcategorySlug } = await params;
   const category = await fetchPublicTrpc<Category>('category.getBySlug', { slug: categorySlug });
   const subcategory = category?.subcategories?.find(s => s.slug === subcategorySlug);
-  
+
   if (!category || !subcategory) notFound();
-  
-  const products = await fetchPublicTrpc<ProductList>('product.list', { 
-    categorySlug, 
+
+  const requested = Number((await searchParams).page);
+  const page = Number.isSafeInteger(requested) && requested > 0 && requested <= 100000 ? requested : 1;
+  const products = await fetchPublicTrpc<ProductList>('product.list', {
+    categorySlug,
     subcategoryId: subcategory.id,
-    pageSize: 30, 
-    includeInactive: false 
+    page, pageSize: 30,
+    includeInactive: false
   });
-  
+
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -62,26 +64,36 @@ export default async function SubcategoryPage({ params }: { params: Promise<{ ca
       url: absoluteUrl(`/product/${p.slug || p.id}`)
     }))
   };
-  
+
   return (
-    <main className="min-h-screen bg-[#faf9f7] py-12">
+    <div className="min-h-screen bg-[#faf9f7] py-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(itemListJsonLd) }} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav className="mb-8 text-sm text-gray-500">
-          <Link href="/">Home</Link> <span aria-hidden="true">/</span> 
-          <Link href="/collections">Collections</Link> <span aria-hidden="true">/</span> 
-          <Link href={`/collections/${category.slug}`}>{category.name}</Link> <span aria-hidden="true">/</span> 
+          <Link href="/">Home</Link> <span aria-hidden="true">/</span>
+          <Link href="/collections">Collections</Link> <span aria-hidden="true">/</span>
+          <Link href={`/collections/${category.slug}`}>{category.name}</Link> <span aria-hidden="true">/</span>
           {subcategory.name}
         </nav>
-        <h1 className="text-4xl font-extrabold text-gray-900">{subcategory.name}</h1>
-        <p className="mt-3 max-w-3xl text-gray-600 leading-relaxed">
-          {subcategory.description || `Browse the latest ${subcategory.name} in our ${category.name} collection at Anmol Vastralay. We offer top-notch quality and the best styles in ethnic and western fashion. Delivery across India.`}
-        </p>
+        <p className="selvedge">{category.name}</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="display">{subcategory.name}</h1>
+          {products && <span className="text-sm text-stone-600">{products.total} {products.total === 1 ? 'piece' : 'pieces'}</span>}
+        </div>
+        {subcategory.description && <p className="max-w-2xl mt-4 leading-7">{subcategory.description}</p>}
+
+        {!products && <p role="alert" className="mt-8">Catalogue unavailable. <a className="underline" href={'?page=' + page}>Try again</a></p>}
+        {products && !products.items.length && <p className="mt-8">No pieces here yet. <Link className="text-link" href="/collections">Explore all collections</Link></p>}
         <section aria-label={`${subcategory.name} products`} className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-5">
           {(products?.items || []).map((product, index) => <ProductCard key={product.id} product={product} index={index} />)}
         </section>
+        {products && (page > 1 || products.totalPages > 1) && <nav className="flex items-center justify-center gap-6 mt-10" aria-label="Product pages">
+          {page > 1 && <Link className="text-link" href={'?page=' + (page-1)}>Previous</Link>}
+          <span>Page {page}</span>
+          {page < products.totalPages && <Link className="text-link" href={'?page=' + (page+1)}>Next</Link>}
+        </nav>}
       </div>
-    </main>
+    </div>
   );
 }

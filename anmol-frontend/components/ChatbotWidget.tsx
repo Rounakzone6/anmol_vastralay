@@ -11,7 +11,6 @@ import ChatbotStylistLoader from '@/components/loaders/ChatbotStylistLoader';
 export default function ChatbotWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
-  const [showTooltip, setShowTooltip] = useState(false);
   
   const { messages, sendMessage, status, setMessages } = useChat({
     transport: new DefaultChatTransport({
@@ -22,13 +21,7 @@ export default function ChatbotWidget() {
   
   const isLoading = status === 'submitted' || status === 'streaming';
   
-  // Show tooltip immediately if not dismissed before
-  useEffect(() => {
-    const dismissed = localStorage.getItem('anmol_chatbot_tooltip_dismissed');
-    if (!dismissed) {
-      setShowTooltip(true);
-    }
-  }, []);
+
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInput(e.target.value);
@@ -66,36 +59,10 @@ export default function ChatbotWidget() {
   return (
     <>
       {/* Floating Button */}
-      <div className="fixed bottom-6 right-6 z-100">
-        {/* Tooltip Attract Mode */}
-        {!isOpen && showTooltip && (
-          <div className="absolute bottom-18 right-0 mr-2 mb-2 animate-bounce">
-            <div className="bg-white text-gray-800 text-sm font-medium py-2 px-4 rounded-xl shadow-lg border border-gray-100 flex items-center gap-2 relative whitespace-nowrap">
-              <span>👋 Need help? Chat with us!</span>
-              <button 
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowTooltip(false);
-                  localStorage.setItem('anmol_chatbot_tooltip_dismissed', 'true');
-                }}
-                className="text-gray-400 hover:text-gray-600 ml-1 focus:outline-none"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              {/* Tooltip Arrow */}
-              <div className="absolute -bottom-2 right-6 w-4 h-4 bg-white border-b border-r border-gray-100 transform rotate-45"></div>
-            </div>
-          </div>
-        )}
-
+      <div className="fixed bottom-20 right-3 md:bottom-6 md:right-6 z-40">
         <button
-          onClick={() => {
-            setIsOpen(!isOpen);
-            if (!isOpen) {
-              setShowTooltip(false);
-              localStorage.setItem('anmol_chatbot_tooltip_dismissed', 'true');
-            }
-          }}
+          onClick={() => setIsOpen(!isOpen)}
+          aria-expanded={isOpen}
           className="w-14 h-14 bg-[#85142b] text-white rounded-full shadow-xl flex items-center justify-center hover:bg-[#6c1023] hover:scale-110 transition-all group focus:outline-none"
           aria-label="Toggle chatbot"
         >
@@ -109,7 +76,7 @@ export default function ChatbotWidget() {
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="fixed bottom-24 right-6 w-87.5 sm:w-100 h-125 max-h-[calc(100vh-120px)] bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.15)] border border-gray-200 flex flex-col z-100 overflow-hidden transform transition-all duration-300 origin-bottom-right">
+        <div className="fixed bottom-36 right-3 w-[calc(100vw-1.5rem)] sm:w-100 md:right-6 md:bottom-24 h-125 max-h-[calc(100dvh-160px)] bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.15)] border border-gray-200 flex flex-col z-100 overflow-hidden transform transition-all duration-300 origin-bottom-right">
           
           {/* Header */}
           <div className="bg-[#85142b] p-4 flex items-center shadow-md">

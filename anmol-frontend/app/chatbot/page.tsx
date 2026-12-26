@@ -60,8 +60,8 @@ export default function ChatbotPage() {
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#85142b]/10 mb-4">
             <Bot className="w-8 h-8 text-[#85142b]" />
           </div>
-          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight mb-2">
-            Anmol Assistant
+          <h1 className="display mb-5">
+            Ask Anmol
           </h1>
           <p className="text-gray-500 max-w-lg mx-auto">
             I'm your personal shopping assistant. Ask me about our products, return policies, or shipping details!

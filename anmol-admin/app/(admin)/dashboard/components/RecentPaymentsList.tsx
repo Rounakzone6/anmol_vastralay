@@ -1,11 +1,12 @@
+import type { PaymentRow } from '@/lib/trpc';
 import { Badge, Spinner } from '@/components/ui';
 import { formatCurrency } from '@/lib/format';
 import { CheckCircle2, Clock, CreditCard, Copy } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 type RecentPaymentsListProps = {
-  payments: any;
-  onlinePayments: any;
+  payments: PaymentRow[] | undefined;
+  onlinePayments: PaymentRow[];
 };
 
 export function RecentPaymentsList({ payments, onlinePayments }: RecentPaymentsListProps) {
@@ -42,7 +43,7 @@ export function RecentPaymentsList({ payments, onlinePayments }: RecentPaymentsL
                   </td>
                 </tr>
               )}
-              {onlinePayments.slice(0, 10).map((payment: any) => (
+              {onlinePayments.slice(0, 10).map((payment) => (
                 <tr key={payment.id} className="hover:bg-blue-50/30 transition-colors group">
                   <td className="px-6 py-4 text-slate-600 whitespace-nowrap">
                     {new Date(payment.createdAt).toLocaleDateString('en-IN', {
@@ -67,7 +68,7 @@ export function RecentPaymentsList({ payments, onlinePayments }: RecentPaymentsL
                         <button
                           type="button"
                           onClick={() => {
-                            navigator.clipboard.writeText(payment.transactionId);
+                            if (payment.transactionId) void navigator.clipboard.writeText(payment.transactionId);
                             alert(`Copied Razorpay ID: ${payment.transactionId}`);
                           }}
                           title="Copy Transaction ID for Razorpay Case/Support"

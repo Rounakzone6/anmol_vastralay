@@ -10,7 +10,7 @@ import RoyalParcelLoader from '@/components/loaders/RoyalParcelLoader';
 export default function OrdersPage() {
   const { isAuthenticated, isHydrated } = useAuth();
   
-  const { data: orders, isLoading } = trpc.order.getOrderHistory.useQuery(undefined, {
+  const { data: orders, isLoading, isError, refetch } = trpc.order.getOrderHistory.useQuery(undefined, {
     enabled: isAuthenticated,
   });
   const generateInvoice = trpc.order.generateInvoice.useMutation({
@@ -18,7 +18,7 @@ export default function OrdersPage() {
   });
 
   if (!isHydrated) {
-    return <RoyalParcelLoader message="Verifying Royal Credentials..." subtitle="Connecting with your order vault" />;
+    return <RoyalParcelLoader message="Checking your account…" subtitle="Loading orders" />;
   }
 
   if (!isAuthenticated) {
@@ -33,8 +33,10 @@ export default function OrdersPage() {
   }
 
   if (isLoading) {
-    return <RoyalParcelLoader message="Retrieving Your Royal Orders..." subtitle="Loading tracking milestones and invoices" />;
+    return <RoyalParcelLoader message="Loading your orders…" subtitle="Loading tracking milestones and invoices" />;
   }
+
+  if (isError) return <div className="atelier" role="alert">Orders couldn’t load. <button className="text-link" onClick={() => refetch()}>Retry</button></div>;
 
   if (!orders || orders.length === 0) {
     return (
@@ -51,7 +53,7 @@ export default function OrdersPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-3xl font-extrabold text-gray-900 mb-8">My Orders</h1>
+      <h1 className="text-3xl font-extrabold text-gray-900 mb-8">Your orders</h1>
       
       <div className="space-y-6">
         {orders.map((order) => (

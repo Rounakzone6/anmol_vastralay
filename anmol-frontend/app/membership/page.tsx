@@ -113,7 +113,7 @@ export default function MembershipPage() {
         <div className="relative max-w-5xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-xs sm:text-sm font-semibold tracking-wide uppercase mb-6 backdrop-blur-sm">
             <Crown className="w-4 h-4 text-amber-300" />
-            <span>Exclusive Privileges for Our Royal Patrons</span>
+            <span>Membership benefits</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight text-white mb-6">
@@ -226,7 +226,7 @@ export default function MembershipPage() {
                   href="/orders"
                   className="text-center text-xs text-rose-200/80 hover:text-white underline underline-offset-4"
                 >
-                  View My Orders
+                  View Your orders
                 </Link>
               </div>
             </div>
@@ -395,7 +395,7 @@ export default function MembershipPage() {
         {/* FAQs */}
         <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/70 space-y-6">
           <h2 className="text-xl sm:text-2xl font-serif font-bold text-slate-900">
-            Frequently Asked Questions
+            How can we help?
           </h2>
 
           <div className="divide-y divide-slate-100 text-sm">

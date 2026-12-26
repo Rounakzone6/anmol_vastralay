@@ -22,7 +22,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
   });
 
   if (!isHydrated) {
-    return <RoyalParcelLoader message="Verifying Royal Credentials..." subtitle="Connecting with order tracking vault" />;
+    return <RoyalParcelLoader message="Checking your account…" subtitle="Connecting with order tracking vault" />;
   }
 
   if (!isAuthenticated) {
@@ -37,7 +37,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
   }
 
   if (isLoading) {
-    return <RoyalParcelLoader message="Tracking Your Royal Order..." subtitle="Retrieving live transit milestones & manifest" />;
+    return <RoyalParcelLoader message="Checking order status…" subtitle="Retrieving live transit milestones & manifest" />;
   }
 
   if (error || !order) {
@@ -67,7 +67,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
 
       <div className="lg:flex lg:items-center lg:justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-extrabold text-gray-900 sm:text-3xl">
+          <h1 className="display mb-5">
             Order #{order.id.slice(-8).toUpperCase()}
           </h1>
             {order.reconciliationNote && <p role="status" className="my-3 border-l-4 border-amber-600 bg-amber-50 p-4 text-amber-950">{order.reconciliationNote} Please do not pay again.</p>}

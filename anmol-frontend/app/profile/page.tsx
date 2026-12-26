@@ -66,7 +66,7 @@ function ProfileContent() {
   return (
     <div className="bg-gray-50 min-h-screen">
       {/* Profile Header */}
-      <div className="bg-gradient-to-br from-[#1a0a10] via-[#2d0b18] to-[#85142b]">
+      <div className="bg-[#521326]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
           <div className="flex flex-col sm:flex-row items-center gap-5">
             {/* Avatar */}
@@ -118,7 +118,7 @@ function ProfileContent() {
             {tabs.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
-                onClick={() => setActiveTab(key)}
+                aria-pressed={activeTab === key} onClick={() => setActiveTab(key)}
                 className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                   activeTab === key
                     ? 'border-[#85142b] text-[#85142b]'

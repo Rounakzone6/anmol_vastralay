@@ -30,7 +30,7 @@ export default function ProductsPage() {
     <div className="pb-12">
       <PageHeader
         title="Products"
-        description="Manage your sarees, kurtis, suits, and entire inventory catalog."
+        description="Find a product to update its variants, stock or price catalog."
         action={
           <Link href="/products/new">
             <Button>
@@ -69,7 +69,7 @@ export default function ProductsPage() {
             }}
           >
             <option value="">All categories</option>
-            {categories?.map((c: any) => (
+            {categories?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -93,18 +93,18 @@ export default function ProductsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm min-w-[800px]">
+            <div className="ledger" tabIndex={0} role="region" aria-label="Products table"><table aria-label="Products" className="w-full text-left text-sm min-w-[800px]">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4">Product</th>
-                  <th className="px-6 py-4 hidden md:table-cell">Type & Category</th>
-                  <th className="px-6 py-4">Price</th>
-                  <th className="px-6 py-4 hidden sm:table-cell">Inventory</th>
-                  <th className="px-6 py-4 text-right">Status</th>
+                  <th scope="col" className="px-6 py-4">Product</th>
+                  <th scope="col" className="px-6 py-4 hidden md:table-cell">Type & Category</th>
+                  <th scope="col" className="px-6 py-4">Price</th>
+                  <th scope="col" className="px-6 py-4 hidden sm:table-cell">Inventory</th>
+                  <th scope="col" className="px-6 py-4 text-right">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {data?.items.map((p: any) => {
+                {data?.items.map((p: import('@/lib/trpc').ProductRow) => {
                   const thumb = p.images[0]?.url;
                   return (
                   <tr key={p.id} className="hover:bg-slate-50/50 transition-colors group">
@@ -169,7 +169,7 @@ export default function ProductsPage() {
                 );
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
         

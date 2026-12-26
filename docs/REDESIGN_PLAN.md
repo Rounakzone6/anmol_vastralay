@@ -1,5 +1,21 @@
 # Redesign proposal · Anmol Vastralay
 
+## Implemented design language · December continuation
+
+The storefront takes its cues from a folded textile border. A double ochre rule precedes small collection labels. The fabric photographs and current catalogue carry the visual weight. The store introduction links to the family and shop details. The wedding feature uses a local campaign image and links to the existing guide. Product and category links come from the catalogue. No testimonial, artificial review count or sale price is needed to fill space.
+
+| Context | Implementation rule |
+|---|---|
+| Storefront | Ivory #faf8f5, ink #21191c, action #85142b, hover #5e0b1d, border #d8c8ba. Ochre marks sections. Green #146347, amber #824500 and red #9d2036 pair with visible status text. |
+| Reading and discovery | Cormorant Garamond with Georgia fallback for product and editorial headings, Plus Jakarta Sans with system fallback for body. Reading width 74ch. Display sizes scale from 2.2rem to 3.6rem. Use .selvedge, .display, .text-link and .atelier for new stories. |
+| Layout | Four-pixel spacing increments. Store gutters 16–64px with a 1440px outer limit. Two-column phone merchandise, three columns from 768px and four from 1024px on arrivals. Use object-contain for enlarged images. Product photo controls use labels, pressed state and a modal dialog. |
+| Customer navigation | ShopSections groups related support, account and editorial destinations. Menus become inert when closed. Avoid floating prompts at checkout. Keep error and empty states distinct. |
+| Office | Compact sans-serif text, tabular numbers, white work surfaces on slate and one wine action. Routes share an overview trail and register shortcut. Ledger headers stick within horizontally scrollable keyboard regions. Dashboard figures link to their source modules. |
+| Counter | Dark slate with amber actions, light text and a separate basket. Stack below 1280px with a jump-to-bill link. F2 or F3 focuses scanning, F4 parks the bill and Escape dismisses a register dialog. Keep print output separate from modal UI. |
+| Interaction | Lucide line icons, 38px counter controls with 44px phone buttons, visible focus rings and reduced-motion rules. Use short feedback for saving and adding. No mandatory animation to reveal dashboard figures. |
+
+Check the oldest supported mobile device, touch, keyboard, high zoom, screen readers and a physical receipt printer before release. Original design proposal follows.
+
 ## Brand and interaction
 
 Preserve the burgundy and ivory identity. Let garment photographs show colour, weave and drape. The storefront should feel like browsing a carefully arranged textile shop. Staff screens should make stock, payment and next actions readable at a glance. This proposal is based on source structure and styles. A visual baseline is still required.

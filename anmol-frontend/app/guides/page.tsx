@@ -27,14 +27,14 @@ const guides = [
 
 export default function GuidesPage() {
   return (
-    <div className="bg-[#faf9f7] min-h-screen py-16">
+    <div className="min-h-[55vh] py-9 sm:py-14">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Style Guides & Tips</h1>
+        <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Style guides</h1>
         <p className="text-lg text-gray-600 mb-12">Expert advice, styling tips, and deep dives into traditional fashion.</p>
         
         <div className="space-y-8">
           {guides.map((guide) => (
-            <article key={guide.slug} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
+            <article key={guide.slug} className="border-t border-stone-300 py-7">
               <span className="text-xs font-bold text-[#85142b] uppercase tracking-wider mb-2 block">{guide.category}</span>
               <h2 className="text-2xl font-bold text-gray-900 mb-3">
                 <Link href={`/guides/${guide.slug}`} className="hover:text-[#85142b] transition-colors">

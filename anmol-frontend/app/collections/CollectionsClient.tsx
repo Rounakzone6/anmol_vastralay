@@ -90,48 +90,26 @@ export default function CollectionsClient({
   };
 
   return (
-    <div className="min-h-screen" style={{ background: 'linear-gradient(180deg, #faf9f7 0%, #f5f3f0 100%)' }}>
-      {/* ── Page Hero ───────────────────────────────── */}
-      <div
-        className="relative py-14 sm:py-20 text-center overflow-hidden"
-        style={{
-          background: 'linear-gradient(135deg, #1a0510 0%, #85142b 50%, #a01a35 100%)',
-        }}
-      >
-        {/* decorative circles */}
-        <div className="absolute -top-16 -left-16 w-64 h-64 rounded-full opacity-10 bg-white" />
-        <div className="absolute -bottom-20 -right-10 w-80 h-80 rounded-full opacity-10 bg-white" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full opacity-5 border-[60px] border-white" />
-
-        <div className="relative">
-          <span className="inline-block text-[11px] font-bold tracking-[0.3em] text-white/60 uppercase mb-3">
-            अनमोल वस्त्रालय
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight mb-4">
-            Our Collections
-          </h1>
-          <p className="text-white/70 text-base sm:text-lg max-w-xl mx-auto px-4">
-            Authentic Indian ethnic wear, modern western styles & premium accessories — all in one place.
-          </p>
-          {totalProducts !== undefined && (
-            <p className="mt-3 text-white/50 text-sm font-medium">
-              {totalProducts.toLocaleString('en-IN')} Products
-            </p>
-          )}
+    <div className="min-h-screen bg-[#faf8f5]">
+      <header className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-9 pb-3">
+        <p className="selvedge">{debouncedSearch ? 'Search results' : 'Anmol Vastralay'}</p>
+        <div className="flex flex-wrap items-end gap-3 justify-between">
+          <h1 className="display break-words min-w-0">{debouncedSearch || activeSubcategory?.name || activeCategory?.name || 'The collection'}</h1>
+          <p role="status" className="text-sm text-stone-600">{totalProducts !== undefined && totalProducts.toLocaleString('en-IN') + (totalProducts === 1 ? ' piece' : ' pieces')}</p>
         </div>
-      </div>
+      </header>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* ── Sticky Filter Bar ───────────────────────── */}
-        <div className="sticky top-16 sm:top-20 z-20 -mx-4 sm:mx-0 py-3">
-          <div className="bg-white/95 backdrop-blur-md rounded-none sm:rounded-2xl border-y sm:border border-gray-200 shadow-md px-4 py-3 sm:px-5">
+        <div className="md:sticky md:top-20 z-20 -mx-4 sm:mx-0 py-3">
+          <div className="bg-white/95 backdrop-blur-md rounded-none sm:rounded-2xl border-y sm:border border-gray-200 px-4 py-3 sm:px-5">
             {/* Row 1: Search + Filter toggle */}
             <div className="flex items-center gap-3">
               {/* Search */}
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <input
-                  id="collection-search"
+                  aria-label="Search the collection" id="collection-search"
                   type="text"
                   placeholder="Search saree, kurti, jeans…"
                   value={searchTerm}
@@ -140,7 +118,7 @@ export default function CollectionsClient({
                 />
                 {searchTerm && (
                   <button
-                    onClick={() => setSearchTerm('')}
+                    aria-label="Clear search" onClick={() => setSearchTerm('')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                   >
                     <X size={14} />

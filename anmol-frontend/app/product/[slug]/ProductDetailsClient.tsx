@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useSavedProduct } from '@/lib/wishlist';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -49,6 +50,7 @@ export default function ProductDetailsPage({
   initialReviewStats?: any;
   initialSuggestedProducts?: any[];
 }) {
+  const utils = trpc.useUtils();
   const slug = initialProduct.slug;
   const { isAuthenticated } = useAuth();
   const router = useRouter();
@@ -98,15 +100,15 @@ export default function ProductDetailsPage({
 
   useEffect(() => {
     if (displayProduct?.variants?.length) {
-      const firstColor = displayProduct.variants[0].color;
-      setSelectedColor(firstColor);
-      const firstWithColor = displayProduct.variants.find((v: any) => v.color === firstColor);
-      setSelectedSize(firstWithColor?.size || '');
+      const chosen = displayProduct.variants.find((v: {stockQty:number}) => v.stockQty > 0) ?? displayProduct.variants[0];
+      setSelectedColor(chosen.color || '');
+      setSelectedSize(chosen.size || '');
     }
   }, [displayProduct]);
 
   const addToCartMutation = trpc.cart.addToCart.useMutation({
     onSuccess: () => {
+      void utils.cart.getCart.invalidate();
       setAddedToCart(true);
       setTimeout(() => setAddedToCart(false), 2500);
     },
@@ -114,7 +116,7 @@ export default function ProductDetailsPage({
       if (err.data?.code === 'UNAUTHORIZED') {
         router.push('/login?redirect=/product/' + slug);
       } else {
-        alert(err.message);
+        toast.error(err.message);
       }
     },
   });
@@ -155,14 +157,14 @@ export default function ProductDetailsPage({
   const availableSizes = Array.from(
     new Set(
       variants
-        .filter((v: any) => v.color === selectedColor && v.size)
+        .filter((v: any) => (v.color || '') === selectedColor && v.size)
         .map((v: any) => v.size)
     )
   ) as string[];
 
   const selectedVariant = variants.find(
     (v: any) =>
-      v.color === selectedColor &&
+      (v.color || '') === selectedColor &&
       (v.size === selectedSize || (!v.size && !selectedSize))
   );
 
@@ -184,7 +186,7 @@ export default function ProductDetailsPage({
       return;
     }
     if (variants.length > 0 && !selectedVariant) {
-      alert('Please select a valid color and size');
+      toast.error('Please select a valid color and size');
       return;
     }
     addToCartMutation.mutate({

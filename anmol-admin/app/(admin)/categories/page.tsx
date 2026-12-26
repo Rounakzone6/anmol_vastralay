@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { useDebounce } from '@/hooks/use-debounce';
 import { Button, Card, Input, Label, Textarea, Badge, Spinner } from '@/components/ui';
@@ -36,13 +36,10 @@ export default function CategoriesPage() {
   });
   
   // Local state for optimistic drag & drop
-  const [localCategories, setLocalCategories] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (categories) {
-      setLocalCategories(categories);
-    }
-  }, [categories]);
+  type Row = React.ComponentProps<typeof SortableCategoryRow>['category'];
+  const [optimistic, setOptimistic] = useState<{source: typeof categories; rows: Row[]} | null>(null);
+  const localCategories = optimistic && optimistic.source === categories
+    ? optimistic.rows : (categories || []).filter((row): row is typeof row & Row => '_count' in row);
 
   const create = trpc.category.create.useMutation({
     onSuccess: () => {
@@ -67,7 +64,7 @@ export default function CategoriesPage() {
     },
   });
   const reorder = trpc.category.reorder.useMutation({
-    onSuccess: () => utils.category.list.invalidate(),
+    onSettled: async () => { await utils.category.list.invalidate(); setOptimistic(null); },
   });
 
   const generateAi = trpc.category.generateAiDetails.useMutation({
@@ -92,20 +89,20 @@ export default function CategoriesPage() {
   const [editDescription, setEditDescription] = useState('');
   const [editImageUrl, setEditImageUrl] = useState<string | null>(null);
 
-  function startEdit(c: any) {
+  function startEdit(c: Row) {
     setEditingId(c.id);
     setEditName(c.name);
     setEditDescription(c.description ?? '');
     setEditImageUrl(c.imageUrl);
   }
 
-  function handleEditChange(field: string, value: any) {
-    if (field === 'editName') setEditName(value);
-    if (field === 'editDescription') setEditDescription(value);
+  function handleEditChange(field: string, value: string | null) {
+    if (field === 'editName') setEditName(value ?? '');
+    if (field === 'editDescription') setEditDescription(value ?? '');
     if (field === 'editImageUrl') setEditImageUrl(value);
   }
 
-  function handleSaveEdit(c: any) {
+  function handleSaveEdit(c: Row) {
     update.mutate({
       id: c.id,
       name: editName,
@@ -114,7 +111,7 @@ export default function CategoriesPage() {
     });
   }
 
-  function handleDelete(category: any) {
+  function handleDelete(category: Row) {
     if (category._count.products > 0) {
       alert(`"${category.name}" has ${category._count.products} product(s). Hide it from the shop instead, or change those products to another category first.`);
       return;
@@ -136,10 +133,10 @@ export default function CategoriesPage() {
       const newIndex = localCategories.findIndex((c) => c.id === over.id);
       
       const newCategories = arrayMove(localCategories, oldIndex, newIndex);
-      setLocalCategories(newCategories);
+      setOptimistic({source: categories, rows: newCategories});
       
       reorder.mutate(
-        newCategories.map((c: any, idx) => ({ id: c.id, sortOrder: idx }))
+        newCategories.map((c, idx) => ({ id: c.id, sortOrder: idx }))
       );
     }
   };
@@ -148,7 +145,7 @@ export default function CategoriesPage() {
     <div className="pb-12">
       <PageHeader
         title="Categories"
-        description="Manage your product categories like Silk, Suti, and Saree."
+        description="Organise collections such as Silk, Suti, and Saree."
         action={
           <div className="flex flex-wrap cursor-pointer gap-3">
             <Button type="button" onClick={() => setShowForm((v) => !v)}>
@@ -280,26 +277,26 @@ export default function CategoriesPage() {
           <div className="p-12 text-center flex flex-col items-center justify-center">
             <p className="text-lg font-medium text-slate-900 mb-2">No categories found</p>
             <p className="text-sm text-slate-500 max-w-md">
-              You haven't created any categories yet. Click "Add Category" to get started or load the defaults.
+              Create the first category or load the starter categories.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <table className="w-full text-left text-sm min-w-[700px]">
+              <div className="ledger" tabIndex={0} role="region" aria-label="Categories table"><table aria-label="Categories" className="w-full text-left text-sm min-w-[700px]">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="px-3 py-4 w-10"></th>
-                    <th className="px-6 py-4 w-20 text-center">Logo</th>
-                    <th className="px-6 py-4">Name</th>
-                    <th className="px-6 py-4 text-center">Products</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
+                    <th scope="col" className="px-3 py-4 w-10"></th>
+                    <th scope="col" className="px-6 py-4 w-20 text-center">Logo</th>
+                    <th scope="col" className="px-6 py-4">Name</th>
+                    <th scope="col" className="px-6 py-4 text-center">Products</th>
+                    <th scope="col" className="px-6 py-4">Status</th>
+                    <th scope="col" className="px-6 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   <SortableContext items={localCategories.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                    {localCategories.map((c: any) => (
+                    {localCategories.map((c) => (
                       <SortableCategoryRow
                         key={c.id}
                         category={c}
@@ -317,7 +314,7 @@ export default function CategoriesPage() {
                     ))}
                   </SortableContext>
                 </tbody>
-              </table>
+              </table></div>
             </DndContext>
           </div>
         )}

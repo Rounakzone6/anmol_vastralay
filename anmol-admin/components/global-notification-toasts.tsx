@@ -24,18 +24,18 @@ export function GlobalNotificationToasts() {
 
     // Initial load: just set the baseline, don't show toasts
     if (seenIds.current === null) {
-      seenIds.current = new Set(updates.map((u: any) => u.id));
+      seenIds.current = new Set(updates.map((u) => u.id));
       return;
     }
 
     // Find all updates that are newer than our last seen baseline
     const newUpdates = updates.filter(
-      (update: any) => !seenIds.current!.has(update.id)
+      (update) => !seenIds.current!.has(update.id)
     );
 
     if (newUpdates.length > 0) {
       // Add new IDs to the set
-      newUpdates.forEach((u: any) => seenIds.current!.add(u.id));
+      newUpdates.forEach((u) => seenIds.current!.add(u.id));
 
       // Show toast for the new update(s)
       // If there are many, just show one summary toast to avoid spam
@@ -49,7 +49,7 @@ export function GlobalNotificationToasts() {
           },
         });
       } else {
-        newUpdates.forEach((update: any) => {
+        newUpdates.forEach((update) => {
           toast(update.title, {
             description: update.message,
             icon: <Bell size={16} className="text-violet-600" />,

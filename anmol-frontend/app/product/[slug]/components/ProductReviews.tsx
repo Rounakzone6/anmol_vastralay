@@ -100,7 +100,7 @@ export function ProductReviews({
                     <button
                       type="button"
                       key={star}
-                      onClick={() => setReviewRating(star)}
+                      aria-label={star + " stars"} aria-pressed={reviewRating === star} onClick={() => setReviewRating(star)}
                       className={`relative p-2 rounded-xl transition-all duration-300 ${
                         reviewRating >= star 
                           ? 'text-yellow-400 bg-yellow-50 scale-110 shadow-sm' 

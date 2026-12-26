@@ -1,3 +1,4 @@
+import type { Results } from '@/lib/trpc';
 import Link from 'next/link';
 import { Badge, Spinner } from '@/components/ui';
 import { formatCurrency } from '@/lib/format';
@@ -5,7 +6,7 @@ import { Package } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 type RecentProductsListProps = {
-  products: any;
+  products: Results['product']['list'] | undefined;
 };
 
 export function RecentProductsList({ products }: RecentProductsListProps) {
@@ -43,7 +44,7 @@ export function RecentProductsList({ products }: RecentProductsListProps) {
                   </td>
                 </tr>
               )}
-              {products?.items.slice(0, 8).map((p: any) => (
+              {products?.items.slice(0, 8).map((p: import('@/lib/trpc').ProductRow) => (
                 <tr key={p.id} className="hover:bg-violet-50/30 transition-colors group">
                   <td className="px-6 py-4">
                     <Link href={`/products/${p.id}`} className="font-semibold text-slate-900 group-hover:text-violet-600 transition-colors flex items-center gap-3">

@@ -77,9 +77,15 @@ export class AuthService implements OnModuleInit {
             emailVerified: true,
           },
         });
-        this.logger.log(`Database-backed Admin account initialized for ${adminEmail}`);
+        this.logger.log(
+          `Database-backed Admin account initialized for ${adminEmail}`,
+        );
       } else {
-        const updates: { role?: UserRole; emailVerified?: boolean; password?: string } = {};
+        const updates: {
+          role?: UserRole;
+          emailVerified?: boolean;
+          password?: string;
+        } = {};
         if (existing.role !== UserRole.ADMIN) {
           updates.role = UserRole.ADMIN;
         }
@@ -98,7 +104,9 @@ export class AuthService implements OnModuleInit {
         }
       }
     } catch (err: any) {
-      this.logger.warn(`Admin auto-provisioning deferred: ${err?.message || err}`);
+      this.logger.warn(
+        `Admin auto-provisioning deferred: ${err?.message || err}`,
+      );
     }
   }
 
@@ -120,7 +128,6 @@ export class AuthService implements OnModuleInit {
     email: string;
     type: string;
   }> {
-
     const record = await this.prisma.user.findFirst({
       where: {
         OR: [{ email: identifier }, { phone: identifier }],
@@ -293,7 +300,9 @@ export class AuthService implements OnModuleInit {
     const attemptsKey = `otp:attempts:${purpose}:${email}`;
 
     // Check and consume the purpose-specific code in a single Redis operation.
-    const result = Number(await redis.eval(`
+    const result = Number(
+      await redis.eval(
+        `
       if redis.call('EXISTS', KEYS[3]) == 1 then return -2 end
       local code = redis.call('GET', KEYS[1])
       if not code then return -1 end
@@ -309,9 +318,20 @@ export class AuthService implements OnModuleInit {
         return -2
       end
       return attempts
-    `, 3, otpKey, attemptsKey, lockoutKey, code.trim()));
-    if (result === -2) throw new UnauthorizedException('Account temporarily locked for 15 minutes.');
-    if (result !== 0) throw new UnauthorizedException('Invalid or expired OTP code');
+    `,
+        3,
+        otpKey,
+        attemptsKey,
+        lockoutKey,
+        code.trim(),
+      ),
+    );
+    if (result === -2)
+      throw new UnauthorizedException(
+        'Account temporarily locked for 15 minutes.',
+      );
+    if (result !== 0)
+      throw new UnauthorizedException('Invalid or expired OTP code');
 
     const userRecord = await this.prisma.user.findFirst({
       where: { email },

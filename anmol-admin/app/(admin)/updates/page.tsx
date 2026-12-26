@@ -41,7 +41,7 @@ export default function UpdatesPage() {
             <Select
               className="pl-9 py-1.5 text-sm"
               value={filter}
-              onChange={(e) => setFilter(e.target.value as any)}
+              onChange={(e) => setFilter(e.target.value as typeof filter)}
             >
               <option value="TODAY">Today</option>
               <option value="YESTERDAY">Yesterday</option>

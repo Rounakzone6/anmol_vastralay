@@ -8,7 +8,7 @@ export const metadata = pageMetadata({
 
 export default function ShippingReturnsPage() {
   return (
-    <div className="bg-gray-50 min-h-screen py-12">
+    <div className="min-h-[55vh] py-9 sm:py-14">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
           <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">Shipping & Returns</h1>
@@ -17,7 +17,7 @@ export default function ShippingReturnsPage() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 md:p-12 text-gray-700 space-y-6 text-base leading-relaxed">
+        <div className="reading text-gray-700 space-y-6 text-base leading-relaxed">
           <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4 mb-6">Shipping Policy</h2>
           
           <h3 className="text-xl font-semibold text-gray-900 mt-8 mb-4">1. Processing Time</h3>

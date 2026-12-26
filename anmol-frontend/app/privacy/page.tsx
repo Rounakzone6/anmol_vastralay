@@ -8,16 +8,16 @@ export const metadata = pageMetadata({
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="bg-gray-50 min-h-screen py-12">
+    <div className="min-h-[55vh] py-9 sm:py-14">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
           <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">Privacy Policy</h1>
           <p className="mt-4 text-lg text-gray-600">
-            Last updated: {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+            Anmol Vastralay · Customer care
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 md:p-12 text-gray-700 space-y-6 text-base leading-relaxed">
+        <div className="reading text-gray-700 space-y-6 text-base leading-relaxed">
           <p>
             At Anmol Vastralay, we value your trust and respect your privacy. This Privacy Policy describes how we collect, use, and protect your personal information when you use our website.
           </p>

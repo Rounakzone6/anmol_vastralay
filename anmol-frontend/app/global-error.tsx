@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+
 import Link from 'next/link';
 
 export default function GlobalError({
@@ -10,10 +10,7 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  useEffect(() => {
-    // Log unexpected root layout exceptions
-    console.error('Global application boundary error:', error);
-  }, [error]);
+
 
   return (
     <html lang="en">
@@ -41,7 +38,7 @@ export default function GlobalError({
               Something went wrong!
             </h1>
             <p className="mt-3 text-sm text-gray-600 leading-relaxed">
-              We encountered an unexpected error while loading the storefront. Our technical team has been notified.
+              We encountered an unexpected error while loading the storefront. Try again or share the reference below with the shop.
             </p>
             {error?.digest && (
               <p className="mt-2 text-xs font-mono text-gray-400">
@@ -58,18 +55,18 @@ export default function GlobalError({
             >
               Try Again
             </button>
-            <a
-              href="/"
+            <button type="button"
+              onClick={() => window.location.assign("/")}
               className="flex-1 py-3 px-5 rounded-lg text-sm font-semibold text-[#85142b] bg-white border border-[#85142b]/30 hover:bg-[#85142b]/5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#85142b] transition-all text-center"
             >
               Return Home
-            </a>
+            </button>
           </div>
 
           <div className="pt-4 border-t border-[#f0eae1] text-xs text-gray-500">
             Need urgent assistance? Contact us at{' '}
             <a
-              href="mailto:support@anmolvastralay.com"
+              href="mailto:anmolvastralayofficial@gmail.com"
               className="text-[#85142b] underline hover:opacity-80"
             >
               support@anmolvastralay.com

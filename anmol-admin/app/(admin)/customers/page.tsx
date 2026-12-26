@@ -1,5 +1,6 @@
 'use client';
 
+import type { Inputs } from '@/lib/trpc';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -56,7 +57,7 @@ function CustomersContent() {
     if (!customers) return [];
     if (!debouncedSearch) return customers;
     const lowerSearch = debouncedSearch.toLowerCase();
-    return customers.filter((c: any) => 
+    return customers.filter((c) =>
       (c.name && c.name.toLowerCase().includes(lowerSearch)) ||
       (c.phone && c.phone.toLowerCase().includes(lowerSearch))
     );
@@ -146,7 +147,7 @@ function CustomersContent() {
               <div className="mt-4 flex justify-end gap-3">
                 <Button variant="outline" onClick={() => setIsCampaignOpen(false)}>Cancel</Button>
                 <Button 
-                  onClick={() => campaignMutation.mutate({ segment: segment as any, message })}
+                  onClick={() => campaignMutation.mutate({ segment: segment as Inputs['user']['sendMarketingCampaign']['segment'], message })}
                   disabled={!message || message.length < 5 || campaignMutation.isPending}
                   className="gap-2 bg-violet-600 text-white hover:bg-violet-700"
                 >
@@ -177,18 +178,18 @@ function CustomersContent() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-150 text-left text-sm">
+            <div className="ledger" tabIndex={0} role="region" aria-label="Customers table"><table aria-label="Customers" className="w-full min-w-150 text-left text-sm">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4">Customer</th>
-                  <th className="px-6 py-4">Contact</th>
-                  <th className="px-6 py-4 text-center">Segment</th>
-                  <th className="px-6 py-4 text-right">LTV / Orders</th>
-                  <th className="px-6 py-4 text-right">Date Joined</th>
+                  <th scope="col" className="px-6 py-4">Customer</th>
+                  <th scope="col" className="px-6 py-4">Contact</th>
+                  <th scope="col" className="px-6 py-4 text-center">Segment</th>
+                  <th scope="col" className="px-6 py-4 text-right">LTV / Orders</th>
+                  <th scope="col" className="px-6 py-4 text-right">Date Joined</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCustomers.map((c: any) => (
+                {filteredCustomers.map((c) => (
                   <tr key={c.id} id={`customer-row-${c.id}`} className="hover:bg-slate-50/50 transition-all duration-700 group">
                     <td className="px-6 py-4">
                       <Link href={`/customers/${c.id}`} className="flex items-center gap-3">
@@ -221,7 +222,7 @@ function CustomersContent() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </div>

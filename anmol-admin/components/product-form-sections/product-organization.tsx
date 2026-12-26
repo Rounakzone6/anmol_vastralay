@@ -1,3 +1,4 @@
+import type { CatalogCategory } from '@/lib/trpc';
 import { Card, Label, Select } from '@/components/ui';
 import { Tag } from 'lucide-react';
 import { SubcategorySelector } from '@/components/product-form-sections/organization/SubcategorySelector';
@@ -9,8 +10,8 @@ type ProductOrganizationProps = {
   subcategoryId: string;
   setSubcategoryId: (v: string) => void;
 
-  categories: any[];
-  setVariants: React.Dispatch<React.SetStateAction<any[]>>;
+  categories: CatalogCategory[];
+  setVariants: React.Dispatch<React.SetStateAction<import('./product-variants').VariantGroupRow[]>>;
 };
 
 export function ProductOrganization({
@@ -23,9 +24,9 @@ export function ProductOrganization({
   categories,
   setVariants,
 }: ProductOrganizationProps) {
-  const activeCategory = categories?.find((c: any) => c.id === categoryId);
-  const subcategories: any[] = activeCategory?.subcategories || [];
-  const activeSubcategory = subcategories.find((s: any) => s.id === subcategoryId);
+  const activeCategory = categories?.find((c) => c.id === categoryId);
+  const subcategories = activeCategory?.subcategories || [];
+  const activeSubcategory = subcategories.find((s) => s.id === subcategoryId);
 
   return (
     <Card className="p-8 rounded-3xl border-slate-200/60 shadow-sm overflow-hidden relative">
@@ -54,7 +55,7 @@ export function ProductOrganization({
             <option value="STANDARD">Standard Clothing</option>
             <option value="SAREE">Saree</option>
           </Select>
-          <p className="mt-1.5 text-xs text-slate-400">Saree products don't require size, and can have extra saya option.</p>
+          <p className="mt-1.5 text-xs text-slate-400">Saree products do not require size, and can have extra saya option.</p>
         </div>
 
         {/* ── Category ── */}
@@ -70,7 +71,7 @@ export function ProductOrganization({
             className="rounded-xl border-slate-200 bg-slate-50/50 focus:bg-white shadow-inner font-medium"
           >
             <option value="">Select category...</option>
-            {categories?.map((c: any) => (
+            {categories?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -78,7 +79,7 @@ export function ProductOrganization({
           </Select>
         </div>
 
-        <SubcategorySelector
+        <SubcategorySelector key={categoryId}
           categoryId={categoryId}
           subcategoryId={subcategoryId}
           setSubcategoryId={setSubcategoryId}

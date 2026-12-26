@@ -7,7 +7,7 @@ import Form from 'next/form';
 import { GoogleLogin } from '@react-oauth/google';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/useAuth';
-import { Eye, EyeOff, Lock, ArrowRight, ShieldCheck, Truck, Gift, Sparkles, UserCircle2, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, Lock, ArrowRight, UserCircle2, KeyRound } from 'lucide-react';
 import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -72,53 +72,16 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-[calc(100vh-64px)]">
-      {/* Left — Branding Panel */}
-      <div className="relative hidden shrink-0 overflow-hidden lg:flex lg:w-120 xl:w-130">
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(160deg, #1a0a10 0%, #2d0b18 25%, #85142b 65%, #b01e3f 100%)' }} />
-        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full opacity-10" style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.3) 0%, transparent 70%)' }} />
-        <div className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full opacity-10" style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.3) 0%, transparent 70%)' }} />
-        
-        <div className="relative z-10 flex flex-col justify-between p-10 xl:p-12 text-white w-full">
-          <div>
-            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-1.5 text-xs font-medium mb-8">
-              <Sparkles className="h-3.5 w-3.5" />
-              Welcome back!
-            </div>
-            <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight">
-              Good to See<br />You Again
-            </h1>
-            <p className="mt-3 text-base text-white/60 max-w-sm leading-relaxed">
-              Sign in to access your wishlist, orders, and exclusive member offers.
-            </p>
-          </div>
-          
-          <div className="space-y-3 my-8">
-            {[
-              { icon: ShieldCheck, title: '100% Authentic', desc: 'Guaranteed genuine quality' },
-              { icon: Truck, title: 'Free Delivery', desc: 'On orders above ₹999' },
-              { icon: Gift, title: 'Member Benefits', desc: 'Exclusive deals & early access' },
-            ].map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="flex items-center gap-3.5 bg-white/[0.07] backdrop-blur-sm rounded-xl px-4 py-3 transition-all hover:bg-white/12">
-                <div className="shrink-0 h-9 w-9 rounded-lg bg-white/15 flex items-center justify-center">
-                  <Icon className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="font-semibold text-sm leading-none">{title}</p>
-                  <p className="text-xs text-white/50 mt-0.5">{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <p className="text-[11px] text-white/70">&copy; {new Date().getFullYear()} Anmol Vastralay. All rights reserved.</p>
-        </div>
-      </div>
-
-      {/* Right — Form */}
+      <aside className="hidden lg:flex lg:w-[45%] flex-col justify-end p-[5vw] text-white bg-[#511326]">
+        <div className="aspect-[5/4] mb-10 bg-[url('/category-icons/cat_festive_saree.jpg')] bg-cover bg-center" />
+        <p className="uppercase text-xs tracking-[.18em] text-[#efd4a3]">Anmol Vastralay · Gopalganj</p>
+        <h1 className="display">Welcome back</h1>
+        <p className="mt-4 leading-7 max-w-sm text-stone-100">Keep your delivery addresses, order tracking and invoices in one place.</p>
+      </aside>
       <div className="flex-1 flex items-center justify-center bg-white px-5 py-8 sm:px-8">
         <div className="w-full max-w-105">
           <div className="lg:hidden mb-8">
-            <h2 className="text-2xl font-bold text-gray-900">Welcome back</h2>
+            <h2 className="display">Welcome back</h2>
             <p className="mt-1 text-sm text-gray-500">Sign in to your account</p>
           </div>
 

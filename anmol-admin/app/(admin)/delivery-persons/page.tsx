@@ -49,7 +49,7 @@ export default function DeliveryPersonsPage() {
     setStatus('AVAILABLE');
   }
 
-  const handleEdit = (person: any) => {
+  const handleEdit = (person: NonNullable<typeof deliveryPersons>[number]) => {
     setEditingId(person.id);
     setName(person.name);
     setPhone(person.phone);
@@ -79,7 +79,7 @@ export default function DeliveryPersonsPage() {
     <div className="pb-12">
       <PageHeader
         title="Delivery Personnel"
-        description="Add and manage delivery boys for order assignment."
+        description="Add and manage delivery partners for order assignment."
         action={
           <Button type="button" onClick={() => {
             if (showForm) {
@@ -167,23 +167,23 @@ export default function DeliveryPersonsPage() {
             </div>
             <p className="text-lg font-medium text-slate-900 mb-2">No delivery personnel found</p>
             <p className="text-sm text-slate-500 max-w-md">
-              You haven't added any delivery personnel yet. Click "Add Delivery Person" to get started.
+              Add a delivery partner to start assigning orders.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm min-w-[600px]">
+            <div className="ledger" tabIndex={0} role="region" aria-label="Delivery Personnel table"><table aria-label="Delivery Personnel" className="w-full text-left text-sm min-w-[600px]">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4">Name</th>
-                  <th className="px-6 py-4">Phone</th>
-                  <th className="px-6 py-4 text-center">Deliveries</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
+                  <th scope="col" className="px-6 py-4">Name</th>
+                  <th scope="col" className="px-6 py-4">Phone</th>
+                  <th scope="col" className="px-6 py-4 text-center">Deliveries</th>
+                  <th scope="col" className="px-6 py-4">Status</th>
+                  <th scope="col" className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {deliveryPersons.map((p: any) => (
+                {deliveryPersons.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/50 transition-colors group">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
@@ -221,7 +221,7 @@ export default function DeliveryPersonsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </div>

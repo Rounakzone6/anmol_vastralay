@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { ChevronRight, Package, Zap, ZoomIn, BadgeCheck, Truck, RotateCcw } from 'lucide-react';
+import { ChevronRight, Package, Zap, ZoomIn } from 'lucide-react';
 
 export function ProductGallery({
   images,
@@ -27,8 +27,9 @@ export function ProductGallery({
         <div
           className="relative rounded-2xl overflow-hidden bg-white border border-gray-100 shadow-sm cursor-zoom-in product-detail-img"
           style={{ paddingBottom: '120%' }}
-          onClick={() => setShowZoom(true)}
+
         >
+          {images.length > 0 && <button className="absolute inset-0 z-[1] cursor-zoom-in" aria-label="Enlarge photo" onClick={() => setShowZoom(true)} />}
           {images.length > 0 ? (
             <Image
               src={images[activeImageIdx]?.url || images[0].url}
@@ -61,15 +62,15 @@ export function ProductGallery({
           {images.length > 1 && (
             <>
               <button
-                onClick={(e) => { e.stopPropagation(); setActiveImageIdx((i: number) => Math.max(0, i - 1)); }}
-                className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm shadow flex items-center justify-center text-gray-600 hover:bg-white transition-all"
+                aria-label="Previous photo" onClick={(e) => { e.stopPropagation(); setActiveImageIdx((i: number) => Math.max(0, i - 1)); }}
+                className="absolute z-10 left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm shadow flex items-center justify-center text-gray-600 hover:bg-white transition-all"
                 style={{ display: activeImageIdx === 0 ? 'none' : 'flex' }}
               >
                 <ChevronRight size={16} className="rotate-180" />
               </button>
               <button
-                onClick={(e) => { e.stopPropagation(); setActiveImageIdx((i: number) => Math.min(images.length - 1, i + 1)); }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm shadow flex items-center justify-center text-gray-600 hover:bg-white transition-all"
+                aria-label="Next photo" onClick={(e) => { e.stopPropagation(); setActiveImageIdx((i: number) => Math.min(images.length - 1, i + 1)); }}
+                className="absolute z-10 right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 backdrop-blur-sm shadow flex items-center justify-center text-gray-600 hover:bg-white transition-all"
                 style={{ display: activeImageIdx === images.length - 1 ? 'none' : 'flex' }}
               >
                 <ChevronRight size={16} />
@@ -84,7 +85,7 @@ export function ProductGallery({
             {images.map((img, i) => (
               <button
                 key={i}
-                onClick={() => setActiveImageIdx(i)}
+                aria-label={"View photo " + (i + 1)} aria-pressed={activeImageIdx === i} onClick={() => setActiveImageIdx(i)}
                 className={`shrink-0 relative w-16 h-20 sm:w-20 sm:h-24 rounded-xl overflow-hidden border-2 transition-all duration-200 ${
                   activeImageIdx === i
                     ? 'border-[#85142b] shadow-md shadow-[#85142b]/20'
@@ -103,34 +104,20 @@ export function ProductGallery({
           </div>
         )}
 
-        {/* Trust badges row */}
-        <div className="hidden lg:grid grid-cols-3 gap-3 mt-2">
-          {[
-            { icon: BadgeCheck, color: 'text-green-600', bg: 'bg-green-50', label: '100% Authentic' },
-            { icon: Truck, color: 'text-blue-600', bg: 'bg-blue-50', label: 'Free Delivery' },
-            { icon: RotateCcw, color: 'text-orange-600', bg: 'bg-orange-50', label: 'Easy Returns' },
-          ].map(({ icon: Icon, color, bg, label }) => (
-            <div key={label} className={`flex flex-col items-center gap-1.5 py-3 rounded-xl ${bg} border border-gray-100`}>
-              <Icon size={20} className={color} />
-              <span className="text-xs font-semibold text-gray-700">{label}</span>
-            </div>
-          ))}
         </div>
-      </div>
 
       {/* Zoom Modal */}
       {showZoom && images.length > 0 && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
-          onClick={() => setShowZoom(false)}
-        >
+        <dialog aria-label="Product photo" ref={node => { if (node && !node.open) node.showModal(); }}
+          className="m-auto max-h-[90dvh] bg-transparent backdrop:bg-black/80"
+          onCancel={() => setShowZoom(false)} onClick={() => setShowZoom(false)}>
           <button
-            className="absolute top-4 right-4 text-white/70 hover:text-white bg-white/10 rounded-full p-2"
+            aria-label="Close photo" className="absolute z-10 top-2 right-2 text-white bg-black/70 rounded-full p-3"
             onClick={() => setShowZoom(false)}
           >
             ✕
           </button>
-          <div className="relative w-[90vw] max-w-lg" style={{ paddingBottom: '120%' }}>
+          <div className="relative w-[90vw] max-w-4xl h-[85dvh]">
             <Image
               src={images[activeImageIdx]?.url || images[0].url}
               alt={images[activeImageIdx]?.altText || displayProduct.name}
@@ -139,7 +126,7 @@ export function ProductGallery({
               sizes="90vw"
             />
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );

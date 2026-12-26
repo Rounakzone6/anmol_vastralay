@@ -41,7 +41,7 @@ export default function StaffPage() {
   return (
     <div className="pb-12">
       <PageHeader
-        title="Staff Management"
+        title="Team access"
         description="Add and manage administrator and staff accounts for your storefront."
         action={
           <Button type="button" onClick={() => setShowForm((v) => !v)}>
@@ -131,22 +131,22 @@ export default function StaffPage() {
             </div>
             <p className="text-lg font-medium text-slate-900 mb-2">No staff accounts found</p>
             <p className="text-sm text-slate-500 max-w-md">
-              You haven't added any team members yet. Click "Add Staff Member" to get started.
+              Add a staff member to grant access to store operations.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm min-w-[600px]">
+            <div className="ledger" tabIndex={0} role="region" aria-label="Staff Management table"><table aria-label="Staff Management" className="w-full text-left text-sm min-w-[600px]">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4">Name</th>
-                  <th className="px-6 py-4">Contact</th>
-                  <th className="px-6 py-4">Role Status</th>
-                  <th className="px-6 py-4 text-right">Date Added</th>
+                  <th scope="col" className="px-6 py-4">Name</th>
+                  <th scope="col" className="px-6 py-4">Contact</th>
+                  <th scope="col" className="px-6 py-4">Role Status</th>
+                  <th scope="col" className="px-6 py-4 text-right">Date Added</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {staff.map((u: any) => (
+                {staff.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/50 transition-colors group">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
@@ -168,7 +168,7 @@ export default function StaffPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </div>

@@ -1,5 +1,19 @@
 # Implementation roadmap and progress
 
+## Retail continuation · 13 December 2026
+
+Working from commit 1d28bce. Use the [page inventory](PAGE_VERIFICATION.md) and [latest evidence](TEST_REPORT.md) for current status. Older sections below describe the first implementation pass.
+
+| Work | Status | Evidence |
+|---|---|---|
+| Preserve earlier implementation | Passed | Clean tree on arrival. Original archive and 1d28bce archive present. Git refs remain read-only. |
+| Retail counter split | Implemented | Page composition, register hook, pure calculations, receipt and dialog components |
+| Database checks | Passed locally | Separate PostgreSQL instance and 28 backend tests |
+| Design and accessibility | In progress | Product, help, account, office, counter and responsive navigation changes |
+| Browser and live API coverage | In progress | 329 width checks passed. Local Next, tRPC and PostgreSQL verified selected flows. Five routes have dependency failures. |
+| Payment and messaging sandbox | Blocked | Provider sandbox and isolated Redis required |
+| Release | Blocked | See verification report. No deployment requested. |
+
 **Approved for implementation.** See [the change log](CHANGELOG.md) and [verification results](TEST_REPORT.md) for current scope. No release is authorized.
 
 ## Decisions before work

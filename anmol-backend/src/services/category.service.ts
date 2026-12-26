@@ -24,7 +24,7 @@ export class CategoryService {
   }
 
   async list(input?: z.infer<typeof ListCategorySchema>) {
-    const cacheKey = `category:list:${JSON.stringify(input || {})}`;
+    const cacheKey = `category:list:v2:${JSON.stringify(input || {})}`;
     return this.cache.remember(cacheKey, 1800, async () => {
       const where = {
         ...(input?.includeInactive ? {} : { isActive: true }),
@@ -38,7 +38,7 @@ export class CategoryService {
           where,
           orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           include: {
-            subcategories: true,
+            subcategories: { where: { isActive: true } },
           },
         });
       }
@@ -54,10 +54,10 @@ export class CategoryService {
     });
   }
 
-  async getById(id: string) {
-    return this.cache.remember(`category:id:${id}`, 1800, async () => {
+  async getById(id: string, staff = false) {
+    return this.cache.remember(`category:id:${staff}:${id}`, 1800, async () => {
       const category = await this.prisma.category.findUnique({
-        where: { id },
+        where: { id, ...(staff ? {} : { isActive: true }) },
         select: {
           id: true,
           name: true,
@@ -67,7 +67,7 @@ export class CategoryService {
           isActive: true,
           sortOrder: true,
           _count: { select: { products: true } },
-          subcategories: true,
+          subcategories: staff ? true : { where: { isActive: true } },
         },
       });
       if (!category) notFound('Category');
@@ -76,10 +76,16 @@ export class CategoryService {
   }
 
   async getBySlug(slug: string) {
-    return this.cache.remember(`category:slug:${slug}`, 1800, async () => {
+    return this.cache.remember(`category:slug:v2:${slug}`, 1800, async () => {
       const category = await this.prisma.category.findUnique({
-        where: { slug },
+        where: { slug, isActive: true },
         select: {
+          metaTitle: true,
+          metaDescription: true,
+          subcategories: {
+            where: { isActive: true },
+            orderBy: { name: 'asc' },
+          },
           id: true,
           name: true,
           slug: true,

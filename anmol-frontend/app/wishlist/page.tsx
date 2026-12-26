@@ -24,7 +24,7 @@ export default function WishlistPage() {
   const saved = useWishlist();
   return <section className="mx-auto max-w-7xl px-4 py-12 md:px-8">
     <p className="text-xs uppercase tracking-widest text-[#85142b]">Saved on this device</p>
-    <h1 className="mt-3 mb-8 font-serif text-5xl">Your wishlist</h1>
+    <h1 className="mt-3 mb-8 font-serif text-5xl">Your saved pieces</h1>
     {saved.length ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
       {saved.map(id => <SavedItem key={id} id={id}/>)}
     </div> : <div className="border-t border-stone-300 py-10">

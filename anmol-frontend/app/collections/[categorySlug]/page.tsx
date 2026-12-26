@@ -4,8 +4,8 @@ import ProductCard from '@/components/ProductCard';
 import { fetchPublicTrpc } from '@/lib/server-data';
 import { pageMetadata, absoluteUrl, jsonLd } from '@/lib/seo';
 
-type Category = { name: string; slug: string; description?: string | null; metaTitle?: string | null; metaDescription?: string | null; };
-type ProductList = { items: any[]; total: number };
+type Category = { subcategories: {slug:string;name:string}[]; name: string; slug: string; description?: string | null; metaTitle?: string | null; metaDescription?: string | null; };
+type ProductList = { items: React.ComponentProps<typeof ProductCard>["product"][]; total: number; totalPages: number };
 
 export async function generateMetadata({ params }: { params: Promise<{ categorySlug: string }> }) {
   const { categorySlug } = await params;
@@ -25,11 +25,13 @@ export async function generateMetadata({ params }: { params: Promise<{ categoryS
   });
 }
 
-export default async function CategoryPage({ params }: { params: Promise<{ categorySlug: string }> }) {
+export default async function CategoryPage({ params, searchParams }: { searchParams: Promise<{page?: string}>; params: Promise<{ categorySlug: string }> }) {
   const { categorySlug } = await params;
   const category = await fetchPublicTrpc<Category>('category.getBySlug', { slug: categorySlug });
   if (!category) notFound();
-  const products = await fetchPublicTrpc<ProductList>('product.list', { categorySlug, pageSize: 30, includeInactive: false });
+  const requested = Number((await searchParams).page);
+  const page = Number.isSafeInteger(requested) && requested > 0 && requested <= 100000 ? requested : 1;
+  const products = await fetchPublicTrpc<ProductList>('product.list', { categorySlug, page, pageSize: 30, includeInactive: false });
 
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
@@ -51,19 +53,29 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
     }))
   };
   return (
-    <main className="min-h-screen bg-[#faf9f7] py-12">
+    <div className="min-h-screen bg-[#faf9f7] py-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(itemListJsonLd) }} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav className="mb-8 text-sm text-gray-500"><Link href="/">Home</Link> <span aria-hidden="true">/</span> <Link href="/collections">Collections</Link> <span aria-hidden="true">/</span> {category.name}</nav>
-        <h1 className="text-4xl font-extrabold text-gray-900">{category.name}</h1>
-        <p className="mt-3 max-w-3xl text-gray-600 leading-relaxed">
-          {category.description || `Welcome to our ${category.name} collection. Anmol Vastralay offers a wide range of premium ethnic and western wear for every occasion. We take pride in delivering the highest quality clothing with the latest trends and traditional roots.`}
-        </p>
+        <p className="selvedge">Collection</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="display">{category.name}</h1>
+          {products && <span className="text-sm text-stone-600">{products.total} {products.total === 1 ? 'piece' : 'pieces'}</span>}
+        </div>
+        {category.description && <p className="max-w-2xl mt-4 leading-7">{category.description}</p>}
+        <nav aria-label="Subcategories" className="mt-5 flex flex-wrap gap-4">{category.subcategories?.map(group => <Link className="text-link" key={group.slug} href={'/collections/' + category.slug + '/' + group.slug}>{group.name}</Link>)}</nav>
+        {!products && <p role="alert" className="mt-8">Catalogue unavailable. <a className="underline" href={'?page=' + page}>Try again</a></p>}
+        {products && !products.items.length && <p className="mt-8">No pieces here yet. <Link className="text-link" href="/collections">Explore all collections</Link></p>}
         <section aria-label={`${category.name} products`} className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-5">
           {(products?.items || []).map((product, index) => <ProductCard key={product.id} product={product} index={index} />)}
         </section>
+        {products && (page > 1 || products.totalPages > 1) && <nav className="flex items-center justify-center gap-6 mt-10" aria-label="Product pages">
+          {page > 1 && <Link className="text-link" href={'?page=' + (page-1)}>Previous</Link>}
+          <span>Page {page}</span>
+          {page < products.totalPages && <Link className="text-link" href={'?page=' + (page+1)}>Next</Link>}
+        </nav>}
       </div>
-    </main>
+    </div>
   );
 }

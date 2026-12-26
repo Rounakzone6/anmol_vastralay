@@ -1,5 +1,6 @@
 'use client';
 
+import type { Results } from '@/lib/trpc';
 import { useState, useRef } from 'react';
 import Image from 'next/image';
 import { PageHeader } from '@/components/page-header';
@@ -101,8 +102,8 @@ export default function BannersVisualEditor() {
     try {
       const dataUri = await fileToDataUri(file);
       await update.mutateAsync({ id, imageData: dataUri });
-    } catch (e: any) {
-      alert(e.message || 'Upload failed');
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Upload failed');
     } finally {
       setUploadingId(null);
     }
@@ -120,11 +121,11 @@ export default function BannersVisualEditor() {
   if (!banners || banners.length === 0) {
     return (
       <div className="p-8">
-        <PageHeader title="Banners" description="Visual editor for storefront banners" />
+        <PageHeader title="Banners" description="Choose the imagery and destinations shoppers see on the storefront." />
         <Card className="p-12 text-center flex flex-col items-center justify-center space-y-4">
           <h2 className="text-xl font-semibold">No Banners Found</h2>
           <p className="text-zinc-500 max-w-md">
-            Your database doesn't have the default banners. Click the button below to initialize the database with the hardcoded frontend designs.
+            No banners yet. Load the starter designs or add a campaign for your shop.
           </p>
           <Button onClick={() => seed.mutate()} disabled={seed.isPending}>
             {seed.isPending ? 'Initializing...' : 'Initialize Default Banners'}
@@ -134,10 +135,10 @@ export default function BannersVisualEditor() {
     );
   }
 
-  const heroBanners = banners.filter((b: any) => b.placement === 'HERO');
-  const categoryBanners = banners.filter((b: any) => b.placement === 'CATEGORY');
+  const heroBanners = banners.filter((b) => b.placement === 'HERO');
+  const categoryBanners = banners.filter((b) => b.placement === 'CATEGORY');
 
-  const renderBannerCard = (banner: any, type: 'hero' | 'category') => {
+  const renderBannerCard = (banner: Results['banner']['adminGetBanners'][number], type: 'hero' | 'category') => {
     const isHero = type === 'hero';
     
     return (
@@ -225,7 +226,7 @@ export default function BannersVisualEditor() {
           <p className="text-sm text-zinc-500">These appear in the main rotating carousel on the homepage.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {heroBanners.map((b: any) => renderBannerCard(b, 'hero'))}
+          {heroBanners.map((b) => renderBannerCard(b, 'hero'))}
         </div>
       </section>
 
@@ -235,7 +236,7 @@ export default function BannersVisualEditor() {
           <p className="text-sm text-zinc-500">These appear above specific category sections on the homepage.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {categoryBanners.map((b: any) => renderBannerCard(b, 'category'))}
+          {categoryBanners.map((b) => renderBannerCard(b, 'category'))}
         </div>
       </section>
     </div>

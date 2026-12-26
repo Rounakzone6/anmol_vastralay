@@ -16,7 +16,7 @@ export default function ContactPage() {
       email: value('email'), phone: value('phone'), message: value('message') });
   }
   return (
-    <div className="bg-[#FAFAFA] min-h-screen py-16 sm:py-24 relative overflow-hidden">
+    <div className="min-h-[55vh] py-9 sm:py-14 relative overflow-hidden">
       {/* Decorative background blobs */}
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-red-50/50 blur-3xl"></div>
@@ -25,8 +25,8 @@ export default function ContactPage() {
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="text-center mb-16 max-w-2xl mx-auto">
-          <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 tracking-tight mb-4">
-            Let's Start a Conversation
+          <h1 className="display mb-5">
+            Contact the shop
           </h1>
           <p className="text-lg text-gray-500 leading-relaxed">
             Whether you have a question about our collections, need help with an order, or just want to say hello, we're here for you.

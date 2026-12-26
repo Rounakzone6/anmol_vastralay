@@ -10,7 +10,7 @@ const FAQS = [
     questions: [
       {
         q: "How do I track my order?",
-        a: "Once your order is shipped, you will receive an email and an SMS with the tracking link. You can also track your order directly from the 'My Orders' section in your Anmol Vastralay profile."
+        a: "Once your order is shipped, you will receive an email and an SMS with the tracking link. You can also track your order directly from the 'Your orders' section in your Anmol Vastralay profile."
       },
       {
         q: "Can I modify or cancel my order after placing it?",
@@ -54,10 +54,10 @@ export default function FAQPage() {
   };
 
   return (
-    <div className="bg-gray-50 min-h-screen py-12">
+    <div className="min-h-[55vh] py-9 sm:py-14">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
-          <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">Frequently Asked Questions</h1>
+          <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">How can we help?</h1>
           <p className="mt-4 text-lg text-gray-600">
             Find answers to common questions about your orders, returns, and more.
           </p>
@@ -76,7 +76,7 @@ export default function FAQPage() {
                   return (
                     <div key={faqIndex} className="bg-white">
                       <button
-                        onClick={() => toggleQuestion(id)}
+                        aria-expanded={isOpen} onClick={() => toggleQuestion(id)}
                         className="w-full flex justify-between items-center px-6 py-5 text-left focus:outline-none focus-visible:bg-gray-50 hover:bg-gray-50 transition-colors"
                       >
                         <span className="font-semibold text-gray-800">{faq.q}</span>

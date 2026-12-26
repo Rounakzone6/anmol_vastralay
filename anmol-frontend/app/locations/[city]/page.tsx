@@ -70,7 +70,7 @@ export default async function LocationPage({ params }: { params: Promise<{ city:
   };
 
   return (
-    <div className="bg-[#faf9f7] min-h-screen py-16">
+    <div className="min-h-[55vh] py-9 sm:py-14">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(localBusinessJsonLd) }} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
@@ -80,7 +80,7 @@ export default async function LocationPage({ params }: { params: Promise<{ city:
             {/* Info Section */}
             <div className="p-8 md:p-12 lg:p-16 flex flex-col justify-center">
               <span className="text-sm font-bold text-[#85142b] uppercase tracking-widest mb-4 block">Our Physical Store</span>
-              <h1 className="text-4xl lg:text-5xl font-extrabold text-gray-900 leading-tight mb-8">
+              <h1 className="display mb-5">
                 Anmol Vastralay in {location.name}
               </h1>
               

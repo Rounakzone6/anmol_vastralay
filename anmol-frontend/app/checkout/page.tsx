@@ -26,7 +26,7 @@ export default function CheckoutPage() {
   const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
 
   const utils = trpc.useUtils();
-  const { data: cart, isLoading } = trpc.cart.getCart.useQuery(undefined, {
+  const { data: cart, isLoading, isError: cartFailed, refetch: reloadCart } = trpc.cart.getCart.useQuery(undefined, {
     enabled: isAuthenticated,
   });
 
@@ -146,8 +146,14 @@ export default function CheckoutPage() {
   }
 
   if (isLoading) {
-    return <VaultOrderLoader message="Preparing Your Royal Checkout..." subtitle="Calculating festive discounts and taxes" />;
+    return <VaultOrderLoader message="Loading checkout…" subtitle="Checking your items and delivery" />;
   }
+
+  if (cartFailed) return <section className="atelier" role="alert">
+    <h1 className="display">Your bag couldn’t load</h1>
+    <p className="my-4">Check your connection and try again.</p>
+    <button className="text-link" onClick={() => reloadCart()}>Reload bag</button>
+  </section>;
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -156,8 +162,8 @@ export default function CheckoutPage() {
           <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6">
             <Truck className="w-10 h-10 text-gray-400" />
           </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Your cart is empty</h2>
-          <p className="text-gray-500 mb-8">Add some beautiful items to your cart before checking out.</p>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Your bag is empty</h2>
+          <p className="text-gray-500 mb-8">Choose something from the collection to get started.</p>
           <Link href="/collections" className="inline-flex w-full justify-center rounded-xl bg-[#85142b] px-6 py-3 text-white font-semibold hover:bg-[#6c1023] transition-colors">
             Continue Shopping
           </Link>

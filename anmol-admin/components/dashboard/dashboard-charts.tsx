@@ -1,5 +1,6 @@
 'use client';
 
+import type { Results, PaymentRow } from '@/lib/trpc';
 import { useMemo} from 'react';
 import {
   AreaChart,
@@ -26,9 +27,9 @@ const COLORS = ['#85142b', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444', '#3b82f6'
 const PAYMENT_COLORS = ['#3b82f6', '#10b981'];
 
 interface DashboardChartsProps {
-  orders?: any[];
-  payments?: any[];
-  categoryInventory?: any[];
+  orders?: Results['order']['adminGetOrders'];
+  payments?: PaymentRow[];
+  categoryInventory?: Results['dashboard']['getCategoryInventory'];
 }
 
 export function DashboardCharts({ orders = [], payments = [], categoryInventory = [] }: DashboardChartsProps) {
@@ -125,7 +126,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
                 <Tooltip
                   contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                   itemStyle={{ color: '#1e293b', fontWeight: 600 }}
-                  formatter={(value: any) => [`₹${value}`, 'Sales']}
+                  formatter={(value) => [`₹${value}`, 'Sales']}
                 />
                 <Area
                   type="monotone"
@@ -156,7 +157,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
                     paddingAngle={5}
                     dataKey="value"
                     stroke="none"
-                    label={({ name, percent = 0 }: any) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    label={({ name, percent = 0 }) => `${name} ${(percent * 100).toFixed(0)}%`}
                     labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
                   >
                     {paymentData.map((entry, index) => (
@@ -166,7 +167,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
                   <Tooltip
                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                     itemStyle={{ color: '#1e293b', fontWeight: 600 }}
-                    formatter={(value: any) => [`₹${value}`, 'Amount']}
+                    formatter={(value) => [`₹${value}`, 'Amount']}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -195,7 +196,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
                     <Tooltip
                       cursor={{ strokeDasharray: '3 3' }}
                       contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                      formatter={(value: any, name: any) => {
+                      formatter={(value, name) => {
                          if (name === 'Spent') return [`₹${value}`, name];
                          return [value, name];
                       }}
@@ -264,7 +265,7 @@ export function DashboardCharts({ orders = [], payments = [], categoryInventory 
                     <Tooltip
                       contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                       cursor={{ fill: '#f1f5f9' }}
-                      formatter={(value: any) => [value, 'Available Stock']}
+                      formatter={(value) => [value, 'Available Stock']}
                     />
                     <Bar dataKey="stock" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={40} name="Stock">
                       {categoryInventoryData.map((entry, index) => (

@@ -84,11 +84,10 @@ export default function Footer({ categories = [] }: { categories?: { name: strin
               Collections
             </h3>
             <ul className="space-y-2.5 text-sm">
-              <li><Link href="/collections/sarees" className="hover:text-[#f3dfa2] transition-colors">Banarasi & Silk Sarees</Link></li>
-              <li><Link href="/collections/lehengas" className="hover:text-[#f3dfa2] transition-colors">Bridal & Party Lehengas</Link></li>
-              <li><Link href="/collections/kurtis-suits" className="hover:text-[#f3dfa2] transition-colors">Designer Kurtis & Suits</Link></li>
-              <li><Link href="/collections" className="hover:text-[#f3dfa2] transition-colors">All Ethnic Wear</Link></li>
-              <li><Link href="/about" className="hover:text-[#f3dfa2] transition-colors">Our Weaver Heritage</Link></li>
+              {categories.slice(0,5).map(category => <li key={category.slug}><Link href={'/collections/' + category.slug} className="hover:underline">{category.name}</Link></li>)}
+              <li><Link href="/guides" className="hover:underline">Style guides</Link></li>
+              <li><Link href="/collections" className="hover:text-[#f3dfa2] transition-colors">All collections</Link></li>
+              <li><Link href="/about" className="hover:text-[#f3dfa2] transition-colors">Visit our shop</Link></li>
             </ul>
           </div>
 
@@ -124,7 +123,7 @@ export default function Footer({ categories = [] }: { categories?: { name: strin
               </li>
               <li className="flex items-center">
                 <Mail size={16} className="text-[#c59b27] mr-2 flex-shrink-0" />
-                <a href="mailto:anmolvastralayofficial@gmail.com" className="hover:text-[#f3dfa2] transition-colors truncate">anmolvastralayofficial@gmail.com</a>
+                <a href="mailto:anmolvastralayofficial@gmail.com" className="hover:text-[#f3dfa2] transition-colors break-all">anmolvastralayofficial@gmail.com</a>
               </li>
             </ul>
 

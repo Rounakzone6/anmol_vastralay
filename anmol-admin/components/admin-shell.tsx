@@ -53,10 +53,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (isPending) return <p role="status" className="p-10">Checking staff access…</p>;
   if (error || !user || !['ADMIN','STAFF'].includes(user.role)) return <div className="p-10 space-y-4"><p>Staff access could not be confirmed.</p><button className="underline" onClick={() => refetch()}>Retry</button> <button className="underline" onClick={logout}>Sign in again</button></div>;
+  const current = links.find(link => pathname === link.href || pathname.startsWith(link.href + '/'));
   const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
-  const SidebarContent = () => (
+  const sidebarContent = (
     <>
       <div className="px-5 py-5"><Link href="/dashboard" className="mb-4 block text-lg font-bold tracking-tight text-violet-700">Anmol Vastralay</Link>
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -183,23 +184,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Mobile Bottom Sheet Menu */}
-      <aside className={`fixed inset-x-0 bottom-[64px] z-50 max-h-[80vh] rounded-t-3xl bg-white shadow-[0_-20px_40px_rgba(0,0,0,0.2)] transform transition-transform duration-300 ease-out lg:hidden flex flex-col ${isMobileMenuOpen ? 'translate-y-0' : 'translate-y-full'}`}>
+      <aside inert={!isMobileMenuOpen} className={`fixed inset-x-0 bottom-[64px] z-50 max-h-[80vh] rounded-t-3xl bg-white shadow-[0_-20px_40px_rgba(0,0,0,0.2)] transform transition-transform duration-300 ease-out lg:hidden flex flex-col ${isMobileMenuOpen ? 'translate-y-0' : 'translate-y-full'}`}>
         <div className="flex justify-center pt-3 pb-1 cursor-pointer" onClick={closeMobileMenu}>
            <div className="w-12 h-1.5 bg-slate-200 rounded-full" />
         </div>
         <div className="overflow-y-auto pb-6">
-          <SidebarContent />
+          {sidebarContent}
         </div>
       </aside>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex print:hidden w-64 flex-col border-r border-slate-200 bg-white/60 backdrop-blur-xl sticky top-0 h-screen overflow-hidden">
-        <SidebarContent />
+      <aside className="hidden lg:flex print:hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white/60 backdrop-blur-xl sticky top-0 h-screen overflow-hidden">
+        {sidebarContent}
       </aside>
 
-      <main className={`flex-1 w-full lg:w-auto p-4 sm:p-6 lg:p-12 pb-24 lg:pb-12 print:p-0 print:overflow-visible ${pathname === '/pos' ? 'bg-slate-900' : ''}`}>
+      <main className={`flex-1 w-full lg:w-auto pb-24 lg:pb-0 print:p-0 print:overflow-visible ${pathname === '/pos' ? 'bg-slate-900' : 'office px-4 py-6 sm:px-6 lg:px-8 lg:py-8'}`}>
         <div className={`mx-auto print:max-w-none ${pathname === '/pos' ? 'max-w-none' : 'max-w-6xl'}`}>
           <GlobalNotificationToasts />
+          {pathname !== '/dashboard' && pathname !== '/pos' && current && (
+            <nav aria-label="Workspace" className="mb-5 flex flex-wrap gap-2 items-center text-sm text-slate-600 print:hidden">
+              <Link href="/dashboard" className="hover:underline">Overview</Link><span aria-hidden>›</span>
+              <Link href={current.href} className="font-semibold text-violet-700 hover:underline">{current.label}</Link>
+              {pathname !== current.href && <span> / {pathname.endsWith('/new') ? 'New' : 'Details'}</span>}
+              <Link href="/pos" className="ml-auto text-sm font-semibold px-2 py-2 hover:underline">Open register ↗</Link>
+            </nav>
+          )}
           {pathname !== '/pos' && <div className="print:hidden"><StockNotification /></div>}
           {children}
         </div>

@@ -81,7 +81,7 @@ jest.mock('@backend/config/redis.config', () => ({
       });
       const variant = product.variants[0];
       jest
-        .mocked(redis.hgetall)
+        .spyOn(redis, 'hgetall')
         .mockResolvedValue({ [product.id + '::' + variant.id]: '1' });
       const publish = jest.fn();
       const service = new OrderService(

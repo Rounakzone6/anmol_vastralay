@@ -1,5 +1,6 @@
 'use client';
 
+import type { Inputs } from '@/lib/trpc';
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useDebounce } from '@/hooks/use-debounce';
@@ -103,23 +104,23 @@ function OrdersContent() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-200 text-left text-sm">
+            <div className="ledger" tabIndex={0} role="region" aria-label="Orders table"><table aria-label="Orders" className="w-full min-w-200 text-left text-sm">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4">Order ID</th>
-                  <th className="px-6 py-4">Customer</th>
-                  <th className="px-6 py-4">Items</th>
-                  <th className="px-6 py-4">Total Amount</th>
-                  <th className="px-6 py-4">Date</th>
-                  <th className="px-6 py-4 text-right">Invoice</th>
-                  <th className="px-6 py-4 text-right">Status</th>
+                  <th scope="col" className="px-6 py-4">Order ID</th>
+                  <th scope="col" className="px-6 py-4">Customer</th>
+                  <th scope="col" className="px-6 py-4">Items</th>
+                  <th scope="col" className="px-6 py-4">Total Amount</th>
+                  <th scope="col" className="px-6 py-4">Date</th>
+                  <th scope="col" className="px-6 py-4 text-right">Invoice</th>
+                  <th scope="col" className="px-6 py-4 text-right">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredOrders.map((o: any) => (
+                {filteredOrders.map((o) => (
                   <tr key={o.id} id={`order-row-${o.id}`} className="hover:bg-slate-50/50 transition-all duration-700 group">
                     <td className="px-6 py-4 font-mono text-xs text-slate-500">
-                      <Link href={`/orders/${o.id}`} className="hover:text-violet-600 transition-colors">
+                      <Link href={`/orders?highlight=${o.id}`} className="hover:text-violet-600 transition-colors">
                         {o.id.slice(-8).toUpperCase()}
                       </Link>
                     </td>
@@ -155,7 +156,7 @@ function OrdersContent() {
                         className={`inline-block w-auto py-1.5! pl-3! pr-8! text-xs! font-semibold border ${STATUS_STYLES[o.status as keyof typeof STATUS_STYLES] || 'bg-slate-50 text-slate-700'} rounded-full cursor-pointer transition-colors focus:ring-2 focus:ring-offset-1 focus:ring-slate-200`}
                         value={o.status}
                         onChange={(e) => {
-                          updateStatus.mutate({ orderId: o.id, status: e.target.value as any });
+                          updateStatus.mutate({ orderId: o.id, status: e.target.value as Inputs['order']['adminUpdateOrderStatus']['status'] });
                         }}
                         disabled={updateStatus.isPending || !!o.reconciliationNote}
                       >
@@ -178,7 +179,7 @@ function OrdersContent() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </div>

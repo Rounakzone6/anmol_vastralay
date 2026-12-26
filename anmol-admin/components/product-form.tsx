@@ -1,7 +1,8 @@
 'use client';
 
+import type { Results } from '@/lib/trpc';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ProductImageUpload, type ProductImageSlot } from '@/components/product-image-upload';
 import { Button, Card } from '@/components/ui';
 import { trpc } from '@/lib/trpc';
@@ -18,62 +19,47 @@ type ProductFormProps = {
 };
 
 export function ProductForm({ productId }: ProductFormProps) {
+  const { data: product, isLoading, isError } = trpc.product.getById.useQuery(
+    { id: productId! },
+    { enabled: Boolean(productId) },
+  );
+
+  if (productId && isLoading) return <p role="status">Loading product…</p>;
+  if (productId && (isError || !product)) return <p role="alert">Product unavailable. Return to the catalogue and try again.</p>;
+  return <ProductEditor key={productId ?? 'new'} productId={productId} product={product}/>;
+}
+
+function ProductEditor({ productId, product }: ProductFormProps & { product?: Results['product']['getById'] }) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const isEdit = Boolean(productId);
 
   const { data: categories } = trpc.category.list.useQuery({});
-  const { data: product } = trpc.product.getById.useQuery(
-    { id: productId! },
-    { enabled: isEdit },
-  );
+  const [name, setName] = useState(product ? product.name : '');
+  const [brand, setBrand] = useState(product ? product.brand ?? '' : '');
+  const [categoryId, setCategoryId] = useState(product ? product.categoryId : '');
+  const [subcategoryId, setSubcategoryId] = useState(product ? product.subcategoryId ?? '' : '');
 
-  const [name, setName] = useState('');
-  const [brand, setBrand] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [subcategoryId, setSubcategoryId] = useState('');
-
-  const [kind, setKind] = useState<'SAREE' | 'STANDARD'>('STANDARD');
-  const [metaTitle, setMetaTitle] = useState('');
-  const [metaDescription, setMetaDescription] = useState('');
-  const [description, setDescription] = useState('');
-  const [netPrice, setNetPrice] = useState('');
-  const [discountPercent, setDiscountPercent] = useState('0');
-  const [allowsExtraSaya, setAllowsExtraSaya] = useState(false);
-  const [extraSayaPrice, setExtraSayaPrice] = useState('');
-  const [variants, setVariants] = useState<VariantGroupRow[]>([
-    { color: '', sizes: '', stockQtys: '' },
-  ]);
-  const [images, setImages] = useState<(ProductImageSlot | null)[]>([
-    null, null, null, null,
-  ]);
-  const [imageError, setImageError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!product) return;
-    setName(product.name);
-    setBrand(product.brand ?? '');
-    setCategoryId(product.categoryId);
-    setSubcategoryId(product.subcategoryId ?? '');
-
-    setKind(product.kind);
-    setMetaTitle(product.metaTitle ?? '');
-    setMetaDescription(product.metaDescription ?? '');
-    setDescription(product.description ?? '');
-    setNetPrice(String(product.netPrice));
-    setDiscountPercent(String(product.discountPercent));
-    setAllowsExtraSaya(product.allowsExtraSaya);
-    setExtraSayaPrice(product.extraSayaPrice != null ? String(product.extraSayaPrice) : '');
+  const [kind, setKind] = useState<'SAREE' | 'STANDARD'>(product ? product.kind : 'STANDARD');
+  const [metaTitle, setMetaTitle] = useState(product ? product.metaTitle ?? '' : '');
+  const [metaDescription, setMetaDescription] = useState(product ? product.metaDescription ?? '' : '');
+  const [description, setDescription] = useState(product ? product.description ?? '' : '');
+  const [netPrice, setNetPrice] = useState(product ? String(product.netPrice) : '');
+  const [discountPercent, setDiscountPercent] = useState(product ? String(product.discountPercent) : '0');
+  const [allowsExtraSaya, setAllowsExtraSaya] = useState(product ? product.allowsExtraSaya : false);
+  const [extraSayaPrice, setExtraSayaPrice] = useState(product ? product.extraSayaPrice != null ? String(product.extraSayaPrice) : '' : '');
+  const [variants, setVariants] = useState<VariantGroupRow[]>(() => {
+    if (!product) return [{ color: '', sizes: '', stockQtys: '' }];
     if (product.kind === 'SAREE') {
-      const mapped = product.variants.map((v: any) => ({
+      const mapped = product.variants.map((v: import('@/lib/trpc').ProductRow['variants'][number]) => ({
         color: v.color,
         sizes: '',
         stockQtys: String(v.stockQty),
       }));
-      setVariants(mapped.length > 0 ? mapped : [{ color: '', sizes: '', stockQtys: '' }]);
+      return (mapped.length > 0 ? mapped : [{ color: '', sizes: '', stockQtys: '' }]);
     } else {
       const grouped = new Map<string, { sizes: string[]; stockQtys: number[] }>();
-      product.variants.forEach((v: any) => {
+      product.variants.forEach((v: import('@/lib/trpc').ProductRow['variants'][number]) => {
         if (!grouped.has(v.color)) {
           grouped.set(v.color, { sizes: [], stockQtys: [] });
         }
@@ -86,10 +72,13 @@ export function ProductForm({ productId }: ProductFormProps) {
         sizes: data.sizes.join(', '),
         stockQtys: data.stockQtys.join(', '),
       }));
-      setVariants(mapped.length > 0 ? mapped : [{ color: '', sizes: '', stockQtys: '' }]);
+      return (mapped.length > 0 ? mapped : [{ color: '', sizes: '', stockQtys: '' }]);
     }
+  });
+  const [images, setImages] = useState<(ProductImageSlot | null)[]>(() => {
+    if (!product) return [null,null,null,null];
     const slots: (ProductImageSlot | null)[] = [null, null, null, null];
-    product.images.forEach((img: any, i: number) => {
+    product.images.forEach((img: {url:string;publicId?:string|null;altText?:string|null}, i: number) => {
       if (i < 4) {
         slots[i] = {
           url: img.url,
@@ -99,8 +88,9 @@ export function ProductForm({ productId }: ProductFormProps) {
         };
       }
     });
-    setImages(slots);
-  }, [product]);
+    return slots;
+  });
+  const [imageError, setImageError] = useState<string | null>(null);
 
   const create = trpc.product.create.useMutation({
     onSuccess: () => {
@@ -182,7 +172,7 @@ export function ProductForm({ productId }: ProductFormProps) {
     }
 
     const filteredVariants = variants.filter((v) => v.color.trim());
-    let mappedVariants: any[] = [];
+    let mappedVariants: { color:string; size?:string; stockQty:number }[] = [];
 
     if (filteredVariants.length === 0) {
       mappedVariants = [

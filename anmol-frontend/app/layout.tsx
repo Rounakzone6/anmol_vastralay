@@ -1,3 +1,4 @@
+import { ShopSections } from '@/components/ShopSections';
 import '@/app/globals.css';
 import type { Metadata } from 'next';
 import { Providers } from '@/app/providers';
@@ -78,16 +79,17 @@ export default async function RootLayout({
         />
         <Providers>
           <a className="sr-only focus:not-sr-only focus:block focus:p-4" href="#shop-content">Skip to content</a>
-          <Navbar />
+          <Navbar categories={categories} />
           <Toaster position="top-center" />
           <main id="shop-content" tabIndex={-1} className="min-h-screen">
+            <ShopSections />
             {children}
           </main>
           <Footer categories={categories} />
           <ChatbotWidgetWrapper />
           <PhonePrompt />
         </Providers>
-        <Analytics />
+        {process.env.VERCEL && <Analytics />}
       </body>
     </html>
   );

@@ -1,23 +1,19 @@
 'use client';
 
-import { useEffect } from 'react';
+
 import Link from 'next/link';
 
 export default function ErrorPage({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  useEffect(() => {
-    // Log the error to an error reporting service in a real app
-    console.error(error);
-  }, [error]);
+
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8 py-12">
-      <div className="max-w-md w-full space-y-8 text-center bg-white p-10 rounded-2xl shadow-xl">
+    <div className="min-h-[55vh] flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-md w-full space-y-8 text-center border-y border-stone-300 py-10">
         <div>
           <h1 className="mt-6 text-3xl font-extrabold text-gray-900">Something went wrong!</h1>
           <p className="mt-2 text-sm text-gray-600">

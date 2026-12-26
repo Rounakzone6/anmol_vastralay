@@ -111,7 +111,7 @@ export default function CategoryDetailsPage({ params }: { params: Promise<{ id: 
       )}
 
       <div className="space-y-6">
-        {category.subcategories?.map((sub: any) => (
+        {category.subcategories?.map((sub) => (
           <Card key={sub.id} className="overflow-hidden">
             <div className="bg-slate-50 border-b border-slate-100 p-4 flex items-center justify-between">
               <div>

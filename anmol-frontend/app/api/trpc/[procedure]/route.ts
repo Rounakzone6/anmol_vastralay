@@ -6,7 +6,12 @@ type Context = { params: Promise<{ procedure: string }> };
 async function relay(req: NextRequest, context: Context) {
   const { procedure } = await context.params;
   const post = req.method === 'POST';
-  if (post && req.headers.get('origin') !== req.nextUrl.origin) {
+  // Next normalises 127.0.0.1 to localhost. Preserve the browser's exact loopback host and port.
+  const host = req.headers.get('host');
+  const expectedOrigin = req.nextUrl.hostname === 'localhost' && host &&
+    /^(?:localhost|127\.0\.0\.1)(?::[0-9]+)?$/.test(host)
+    ? req.nextUrl.protocol + '//' + host : req.nextUrl.origin;
+  if (post && req.headers.get('origin') !== expectedOrigin) {
     return new Response('Origin mismatch', {status: 403});
   }
   const options = { httpOnly: true, sameSite: 'lax' as const, path: '/', secure: req.nextUrl.protocol === 'https:' };

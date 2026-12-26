@@ -1,5 +1,6 @@
 'use client';
 
+import type { PaymentRow } from '@/lib/trpc';
 import { useState, useEffect, useRef } from 'react';
 import { ListPager } from '@/components/list-pager';
 import { PageHeader } from '@/components/page-header';
@@ -15,7 +16,7 @@ const STATUS_VARIANTS: Record<string, "success" | "warning" | "danger" | "info" 
   REFUNDED: 'info',
 };
 
-function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () => void }) {
+function PaymentDetailsModal({ payment, onClose }: { payment: PaymentRow; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -33,14 +34,14 @@ function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () =
             <CreditCard className="h-5 w-5 text-violet-600" />
             Transaction Details
           </h3>
-          <button 
+          <button
             aria-label="Close details" onClick={onClose}
             className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        
+
         <div className="p-6 space-y-6">
           <div className="flex items-center justify-between">
             <div>
@@ -64,7 +65,7 @@ function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () =
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(payment.transactionId);
+                      if (payment.transactionId) void navigator.clipboard.writeText(payment.transactionId);
                       alert(`Copied: ${payment.transactionId}`);
                     }}
                     className="text-xs text-violet-600 hover:underline font-normal"
@@ -83,7 +84,7 @@ function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () =
               </div>
               <p className="font-mono text-sm text-slate-900 break-all">{payment.orderId}</p>
             </div>
-            
+
             <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-1">
                 <User className="h-4 w-4 text-slate-400" /> Customer
@@ -104,7 +105,7 @@ function PaymentDetailsModal({ payment, onClose }: { payment: any; onClose: () =
               </p>
             </div>
           </div>
-          
+
           {payment.paymentMethod && (
             <div className="rounded-xl bg-slate-50 p-4 border border-slate-100">
               <p className="text-sm font-semibold text-slate-700 mb-1">Payment Method</p>
@@ -123,15 +124,15 @@ export default function PaymentsPage() {
   const debouncedSearch = useDebounce(search, 500);
 
   const { data: payments, isLoading, isError, refetch } = trpc.payment.adminGetPayments.useQuery({page, search: debouncedSearch});
-  const [selectedPayment, setSelectedPayment] = useState<any>(null);
+  const [selectedPayment, setSelectedPayment] = useState<PaymentRow | null>(null);
 
   const filteredOnlinePayments = payments?.slice(0, 25) ?? [];
 
   return (
     <div className="pb-12">
-      <PageHeader 
-        title="Online Payments" 
-        description="Track and manage all online transactions across the platform." 
+      <PageHeader
+        title="Online payments"
+        description="Track and manage all online transactions across the platform."
       />
 
       <div className="mt-6 mb-2 flex flex-col sm:flex-row gap-4">
@@ -164,19 +165,19 @@ export default function PaymentsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-left text-sm">
+            <div className="ledger" tabIndex={0} role="region" aria-label="Online Payments table"><table aria-label="Online Payments" className="w-full min-w-[800px] text-left text-sm">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4">Transaction ID</th>
-                  <th className="px-6 py-4">Date</th>
-                  <th className="px-6 py-4">Customer</th>
-                  <th className="px-6 py-4">Amount</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4 text-right">Action</th>
+                  <th scope="col" className="px-6 py-4">Transaction ID</th>
+                  <th scope="col" className="px-6 py-4">Date</th>
+                  <th scope="col" className="px-6 py-4">Customer</th>
+                  <th scope="col" className="px-6 py-4">Amount</th>
+                  <th scope="col" className="px-6 py-4">Status</th>
+                  <th scope="col" className="px-6 py-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredOnlinePayments.map((payment: any) => (
+                {filteredOnlinePayments.map((payment) => (
                   <tr key={payment.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-6 py-4 font-mono text-xs text-slate-600">
                       {payment.transactionId?.slice(0, 16) || '—'}...
@@ -209,16 +210,16 @@ export default function PaymentsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </div>
       <ListPager page={page} setPage={setPage} hasMore={(payments?.length ?? 0) > 25} loading={isLoading} />
 
       {selectedPayment && (
-        <PaymentDetailsModal 
-          payment={selectedPayment} 
-          onClose={() => setSelectedPayment(null)} 
+        <PaymentDetailsModal
+          payment={selectedPayment}
+          onClose={() => setSelectedPayment(null)}
         />
       )}
     </div>

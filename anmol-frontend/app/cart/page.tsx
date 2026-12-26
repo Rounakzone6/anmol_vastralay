@@ -13,7 +13,7 @@ export default function CartPage() {
   const { isAuthenticated, isHydrated } = useAuth();
   
   const utils = trpc.useUtils();
-  const { data: cart, isLoading } = trpc.cart.getCart.useQuery(undefined, {
+  const { data: cart, isLoading, isError: cartFailed, refetch: reloadCart } = trpc.cart.getCart.useQuery(undefined, {
     enabled: isAuthenticated,
   });
 
@@ -43,9 +43,9 @@ export default function CartPage() {
   if (!isAuthenticated) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
-        <h2 className="text-2xl font-bold text-gray-900">Please log in to view your cart</h2>
+        <h2 className="text-2xl font-bold text-gray-900">Sign in to see your bag</h2>
         <Link href="/login" className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
-          Go to Login
+          Sign in
         </Link>
       </div>
     );
@@ -55,11 +55,17 @@ export default function CartPage() {
     return <div className="p-8 text-center">Loading cart...</div>;
   }
 
+  if (cartFailed) return <section className="atelier" role="alert">
+    <h1 className="display">Your bag couldn’t load</h1>
+    <p className="my-4">Check your connection and try again.</p>
+    <button className="text-link" onClick={() => reloadCart()}>Reload bag</button>
+  </section>;
+
   if (!cart || cart.items.length === 0) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
         <ShoppingCartIcon className="h-16 w-16 text-gray-400 mb-4" />
-        <h2 className="text-2xl font-bold text-gray-900">Your cart is empty</h2>
+        <h2 className="text-2xl font-bold text-gray-900">Your bag is empty</h2>
         <p className="mt-2 text-gray-600">Looks like you haven't added anything yet.</p>
         <Link href="/" className="mt-6 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
           Start Shopping
@@ -116,8 +122,8 @@ export default function CartPage() {
                       <div className="flex items-center border border-gray-300 rounded-md w-min">
                         <button
                           type="button"
-                          aria-label="Decrease quantity" className="p-3 text-gray-600 hover:text-gray-900"
-                          onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity - 1 })}
+                          className="p-3 text-gray-600 hover:text-gray-900"
+                          aria-label={"Decrease " + item.product.name} onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity - 1 })}
                           disabled={updateQuantity.isPending}
                         >
                           <Minus size={16} />
@@ -125,8 +131,8 @@ export default function CartPage() {
                         <span className="px-4 text-sm font-medium">{item.quantity}</span>
                         <button
                           type="button"
-                          aria-label="Increase quantity" className="p-3 text-gray-600 hover:text-gray-900"
-                          onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity + 1 })}
+                          className="p-3 text-gray-600 hover:text-gray-900"
+                          aria-label={"Increase " + item.product.name} onClick={() => updateQuantity.mutate({ cartItemId: item.id, quantity: item.quantity + 1 })}
                           disabled={updateQuantity.isPending}
                         >
                           <Plus size={16} />
@@ -137,7 +143,7 @@ export default function CartPage() {
                         <button
                           type="button"
                           className="-m-2 p-2 text-gray-400 hover:text-red-500"
-                          onClick={() => removeFromCart.mutate({ cartItemId: item.id })}
+                          aria-label={"Remove " + item.product.name} disabled={removeFromCart.isPending} onClick={() => removeFromCart.mutate({ cartItemId: item.id })}
                         >
                           <Trash2 size={20} />
                         </button>

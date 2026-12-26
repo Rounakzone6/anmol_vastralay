@@ -85,7 +85,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-10 text-center">
           <span className="text-sm font-bold text-[#85142b] uppercase tracking-widest">{article.category}</span>
-          <h1 className="mt-4 text-3xl md:text-5xl font-extrabold text-gray-900 leading-tight mb-6">{article.title}</h1>
+          <h1 className="display mb-5">{article.title}</h1>
           <div className="flex items-center justify-center space-x-2 text-sm text-gray-500">
             <span>By {article.author}</span>
             <span>&bull;</span>

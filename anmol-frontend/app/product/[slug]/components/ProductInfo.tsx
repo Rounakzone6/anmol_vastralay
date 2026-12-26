@@ -58,7 +58,7 @@ export function ProductInfo({
           <button
             onClick={() => setIsWishlisted(!isWishlisted)}
             className="flex cursor-pointer h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm hover:shadow transition-all"
-            aria-label="Wishlist"
+            aria-label="Wishlist" aria-pressed={isWishlisted}
           >
             <Heart
               size={18}
@@ -124,8 +124,7 @@ export function ProductInfo({
         )}
         <div className="mt-2 flex items-center gap-1.5 text-sm text-gray-500">
           <Truck size={14} className="text-green-600" />
-          <span className="font-semibold text-green-700">Free Delivery</span>
-          <span className="text-gray-400 text-xs"> · Usually ships in 2–4 days</span>
+          <Link className="underline" href="/shipping">Delivery and returns</Link> · Charges shown at checkout
         </div>
       </div>
 
@@ -142,7 +141,7 @@ export function ProductInfo({
             {availableColors.map((color: string) => (
               <button
                 key={color}
-                onClick={() => handleColorSelect(color)}
+                aria-pressed={selectedColor === color} onClick={() => handleColorSelect(color)}
                 title={color}
                 className={`group relative flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border-2 transition-all duration-200 ${
                   selectedColor === color
@@ -182,7 +181,7 @@ export function ProductInfo({
               return (
                 <button
                   key={size}
-                  onClick={() => !outOfStock && setSelectedSize(size)}
+                  aria-pressed={selectedSize === size} onClick={() => !outOfStock && setSelectedSize(size)}
                   disabled={outOfStock}
                   className={`relative min-w-[52px] px-4 py-2.5 text-sm font-bold rounded-xl border-2 text-center transition-all duration-200 ${
                     selectedSize === size

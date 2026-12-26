@@ -29,7 +29,7 @@ const ProfileAvatar = ({ size = 36, profileImg, displayName, initials }: { size?
   )
 );
 
-const Navbar = () => {
+const Navbar = ({ categories = [] }: { categories?: { name: string; slug: string }[] }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { isAuthenticated, user, logout } = useAuth();
@@ -39,6 +39,9 @@ const Navbar = () => {
 
   useEffect(() => {
     setIsClient(true);
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setIsOpen(false); setShowProfileDropdown(false); } };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
   }, []);
 
   // Close dropdown on outside click
@@ -83,7 +86,7 @@ const Navbar = () => {
   const profileImg = meData?.profileImage || user?.profileImage;
 
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-[#e6dbcc] bg-[#fcfaf7]/95 backdrop-blur-md shadow-xs">
+    <nav className="sticky top-0 z-50 w-full border-b border-[#e6dbcc] bg-[#fcfaf7] shadow-xs">
       {/* Top Luxury Announcement Marquee */}
       <AnnouncementBar />
 
@@ -116,9 +119,7 @@ const Navbar = () => {
 
           {/* Desktop Nav Links */}
           <div className="hidden lg:flex items-center space-x-6 mx-2 font-medium text-xs tracking-wider uppercase text-gray-800">
-            <Link href="/collections/sarees" className="hover:text-[#85142b] transition-colors font-bold">Sarees</Link>
-            <Link href="/collections/lehengas" className="hover:text-[#85142b] transition-colors font-bold">Lehengas</Link>
-            <Link href="/collections/kurtis-suits" className="hover:text-[#85142b] transition-colors font-bold">Kurtis & Suits</Link>
+            {categories.slice(0, 3).map(category => <Link key={category.slug} href={'/collections/'+category.slug} className="hidden max-w-32 truncate hover:text-[#85142b] xl:block">{category.name}</Link>)}
             <Link href="/collections" className="hover:text-[#85142b] transition-colors">All Collections</Link>
             <Link href="/about" className="hover:text-[#85142b] transition-colors">Heritage</Link>
             <Link
@@ -290,7 +291,7 @@ const Navbar = () => {
             </div>
             <span className="text-[10px] font-semibold">Cart</span>
           </Link>
-          <button onClick={() => setIsOpen(!isOpen)} className={`flex flex-col items-center justify-center w-full h-full space-y-1 transition-colors ${isOpen ? 'text-[#85142b]' : 'text-gray-500 hover:text-[#85142b]'}`}>
+          <button aria-expanded={isOpen} aria-controls="shop-menu" onClick={() => setIsOpen(!isOpen)} className={`flex flex-col items-center justify-center w-full h-full space-y-1 transition-colors ${isOpen ? 'text-[#85142b]' : 'text-gray-500 hover:text-[#85142b]'}`}>
             <Menu size={22} className={isOpen ? "scale-110 transition-transform" : ""} />
             <span className="text-[10px] font-semibold">Menu</span>
           </button>
@@ -306,7 +307,7 @@ const Navbar = () => {
       )}
 
       {/* Mobile Bottom Sheet Menu */}
-      <div className={`fixed inset-x-0 bottom-[64px] z-50 max-h-[80vh] rounded-t-3xl bg-white shadow-[0_-20px_40px_rgba(0,0,0,0.2)] transform transition-transform duration-300 ease-out md:hidden flex flex-col ${isOpen ? 'translate-y-0' : 'translate-y-full'}`}>
+      <div id="shop-menu" inert={!isOpen} className={`fixed inset-x-0 bottom-[64px] z-50 max-h-[80vh] rounded-t-3xl bg-white shadow-[0_-20px_40px_rgba(0,0,0,0.2)] transform transition-transform duration-300 ease-out md:hidden flex flex-col ${isOpen ? 'translate-y-0' : 'translate-y-full'}`}>
         <div className="flex justify-center pt-3 pb-2 cursor-pointer" onClick={() => setIsOpen(false)}>
            <div className="w-12 h-1.5 bg-gray-200 rounded-full" />
         </div>

@@ -52,9 +52,9 @@ export default function SupportPage() {
 
   return (
     <div className="pb-12 h-[calc(100vh-2rem)] flex flex-col">
-      <PageHeader 
-        title="Support Tickets" 
-        description="Manage customer complaints escalated by the AI Chatbot." 
+      <PageHeader
+        title="Customer support"
+        description="Manage customer complaints escalated by the AI Chatbot."
       />
 
       <div className="flex flex-1 gap-6 mt-6 overflow-hidden">
@@ -77,8 +77,8 @@ export default function SupportPage() {
                   key={t.id}
                   onClick={() => setSelectedTicketId(t.id)}
                   className={`w-full text-left p-4 rounded-lg border transition-all ${
-                    selectedTicketId === t.id 
-                      ? 'border-violet-300 bg-violet-50/50 shadow-sm' 
+                    selectedTicketId === t.id
+                      ? 'border-violet-300 bg-violet-50/50 shadow-sm'
                       : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -120,8 +120,8 @@ export default function SupportPage() {
                   <p className="text-sm text-slate-500">Subject: {ticketDetails.subject}</p>
                 </div>
                 {ticketDetails.status !== 'RESOLVED' && (
-                  <Button 
-                    variant="outline" 
+                  <Button
+                    variant="outline"
                     className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
                     onClick={() => handleReply(true)}
                     disabled={replyMutation.isPending}
@@ -136,21 +136,21 @@ export default function SupportPage() {
                 {ticketDetails.messages.map((msg, idx) => {
                   const isAdmin = msg.sender === 'HUMAN';
                   const isAi = msg.sender === 'AI';
-                  
+
                   return (
                     <div key={msg.id} className={`flex ${isAdmin ? 'justify-end' : 'justify-start'}`}>
                       <div className={`flex gap-3 max-w-[70%] ${isAdmin ? 'flex-row-reverse' : 'flex-row'}`}>
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                          isAdmin ? 'bg-violet-100 text-violet-700' : 
+                          isAdmin ? 'bg-violet-100 text-violet-700' :
                           isAi ? 'bg-orange-100 text-orange-600' : 'bg-slate-200 text-slate-600'
                         }`}>
                           {isAdmin ? <User size={16} /> : isAi ? <span className="text-[10px] font-bold">AI</span> : <User size={16} />}
                         </div>
                         <div className={`p-3 rounded-2xl ${
-                          isAdmin 
-                            ? 'bg-violet-600 text-white rounded-tr-none shadow-sm' 
-                            : isAi 
-                              ? 'bg-orange-50 border border-orange-100 text-slate-700 rounded-tl-none' 
+                          isAdmin
+                            ? 'bg-violet-600 text-white rounded-tr-none shadow-sm'
+                            : isAi
+                              ? 'bg-orange-50 border border-orange-100 text-slate-700 rounded-tl-none'
                               : 'bg-white border border-slate-200 text-slate-800 rounded-tl-none shadow-sm'
                         }`}>
                           <p className="text-sm whitespace-pre-wrap">{msg.text}</p>
@@ -170,15 +170,15 @@ export default function SupportPage() {
               ) : ticketDetails.status !== 'RESOLVED' ? (
                 <div className="p-4 border-t border-slate-200 bg-white">
                   <div className="flex gap-2">
-                    <Input 
-                      placeholder="Type a reply... (This will be sent via WhatsApp)" 
+                    <Input
+                      placeholder="Type a reply... (This will be sent via WhatsApp)"
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleReply()}
                       className="flex-1"
                     />
-                    <Button 
-                      onClick={() => handleReply()} 
+                    <Button
+                      onClick={() => handleReply()}
                       disabled={!replyText.trim() || replyMutation.isPending}
                       className="bg-violet-600 hover:bg-violet-700"
                     >

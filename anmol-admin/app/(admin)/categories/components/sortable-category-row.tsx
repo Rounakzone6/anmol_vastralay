@@ -25,7 +25,7 @@ interface SortableCategoryRowProps {
   editDescription: string;
   editImageUrl: string | null;
   isUpdating: boolean;
-  onEditChange: (field: string, value: any) => void;
+  onEditChange: (field: string, value: string | null) => void;
   onStartEdit: (c: Category) => void;
   onCancelEdit: () => void;
   onSaveEdit: (c: Category) => void;

@@ -71,13 +71,13 @@ export default function LoginPage() {
           <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-xl shadow-slate-200/50 mb-4 ring-1 ring-slate-900/5">
             <ShoppingBag className="text-violet-600" size={32} />
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Anmol Vastralay</h1>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Staff sign-in</h1>
           <p className="mt-2 text-slate-500">
             Sign in to access the administrator dashboard
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/40 bg-white/60 backdrop-blur-xl p-8 shadow-2xl shadow-slate-200/50 ring-1 ring-slate-900/5">
+        <div className="rounded-lg border border-slate-200 border-t-4 border-t-violet-700 bg-white p-5 sm:p-8">
           {step === 'LOGIN' ? (
             <form className="space-y-5" onSubmit={handleLoginSubmit}>
               <div>

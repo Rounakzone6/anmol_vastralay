@@ -1,3 +1,4 @@
+import type { CatalogCategory } from '@/lib/trpc';
 import { useState, useRef, useEffect } from 'react';
 import { Label, Select, Button, Input } from '@/components/ui';
 import { Check, Trash2, Plus, Loader2, X, AlertCircle } from 'lucide-react';
@@ -8,7 +9,7 @@ type SubcategorySelectorProps = {
   subcategoryId: string;
   setSubcategoryId: (v: string) => void;
 
-  subcategories: any[];
+  subcategories: CatalogCategory['subcategories'];
 };
 
 export function SubcategorySelector({
@@ -44,10 +45,7 @@ export function SubcategorySelector({
     }
   }, [showNewSubcategory]);
 
-  // Reset local state if category changes
-  useEffect(() => {
-    setShowNewSubcategory(false);
-  }, [categoryId]);
+
 
   function handleCreateSubcategory() {
     const trimmed = newSubcategoryName.trim();
@@ -79,7 +77,7 @@ export function SubcategorySelector({
         className="rounded-xl border-slate-200 bg-slate-50/50 focus:bg-white shadow-inner font-medium"
       >
         <option value="">Select subcategory...</option>
-        {subcategories.map((s: any) => (
+        {subcategories.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>
@@ -95,7 +93,7 @@ export function SubcategorySelector({
             </p>
           </div>
           <div className="max-h-36 overflow-y-auto">
-            {subcategories.map((s: any) => (
+            {subcategories.map((s) => (
               <div
                 key={s.id}
                 className={`flex items-center justify-between px-3 py-2 text-sm border-b border-slate-50 last:border-b-0 transition-colors ${

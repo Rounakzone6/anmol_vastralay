@@ -1,3 +1,4 @@
+import type { CatalogCategory } from '@/lib/trpc';
 import { Card, Input, Label, Button } from '@/components/ui';
 import { Info, Sparkles, Loader2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
@@ -16,12 +17,12 @@ type ProductBasicInfoProps = {
   setDescription: (v: string) => void;
   imageUrl?: string;
   categoryId?: string;
-  categories?: any[];
+  categories?: CatalogCategory[];
 };
 
 export function ProductBasicInfo({ name, setName, brand, setBrand, metaTitle, setMetaTitle, metaDescription, setMetaDescription, description, setDescription, imageUrl, categoryId, categories }: ProductBasicInfoProps) {
   const generateAiDetails = trpc.product.generateAiDetails.useMutation({
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       if (data.name) setName(data.name);
       if (data.brand) setBrand(data.brand);
       if (data.description) setDescription(data.description);

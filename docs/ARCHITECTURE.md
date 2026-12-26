@@ -1,5 +1,19 @@
 # Current and proposed architecture
 
+## Counter and catalogue changes after 1d28bce
+
+The POS page composes Catalog, Basket, Tender, CounterHeader, Variants, ParkedBills, BillHistory, ShiftReport, ReceiptPreview and ThermalReceipt. RegisterDialog wraps browser-native modal focus and dismissal. useRegister owns search, barcode lookup, queueing a sale, customer selection, held bills, shortcuts and the receipt snapshot. billing.ts contains pure display totals and tender validation. The server computes authoritative pricing and performs the stock decrement in the sale transaction. Reprints reconstruct the pre-discount subtotal from stored line prices and quantities. GST is the residual of the recorded total after subtracting the discounted subtotal. Historical cash tendered and change are unavailable on reprints. An estimate preserves the active basket.
+
+Both relays compare POST origins before forwarding. A loopback request must match the actual loopback host and port even if Next normalises its internal URL. Staff authorization remains in the backend. Public category calls exclude inactive records. The slug response now carries active subcategories. Category cache keys were versioned for this change.
+
+### Merchant configuration
+
+Only publish a confirmed merchant VPA in NEXT_PUBLIC_STORE_UPI. Without it the cashier uses an external terminal and verifies settlement manually. Configure NEXT_PUBLIC_STORE_ADDRESS and NEXT_PUBLIC_STORE_GSTIN in the admin build. Mirror receipt details in backend STORE_ADDRESS, STORE_GSTIN, STORE_PHONE and STORE_HSN as applicable. Public variables contain no secrets. Build the web apps again after changing public variables. Validate the final invoice with the shop before use. Provider secrets belong only in service environment configuration.
+
+### Known constraints
+
+Held carts still use local browser storage. Use a managed register profile, clear abandoned bills, and define data retention and shift handoff before sharing devices. Printed receipts are not an accounting export. A disconnected Redis client in QA exercised the existing invoice-number fallback. Sequence continuity after a Redis outage remains a release concern. Card, UPI and split entries record cashier confirmation and do not prove external settlement.
+
 ## Implemented changes since the baseline
 
 Browser requests now use the same-origin Next /api/trpc/[procedure] handlers. Each relay checks mutation origins, reads an app-specific HttpOnly cookie and supplies the Nest bearer header. The relay strips tokens from login responses. Public server rendering still uses the configured public tRPC base. The /api/chat handler forwards the shopper session and emits typed UI stream parts.

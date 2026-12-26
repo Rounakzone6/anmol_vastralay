@@ -33,6 +33,12 @@ for (const app of ['anmol-admin', 'anmol-frontend']) {
       }), {params: Promise.resolve({procedure})});
     assert.equal((await call('auth.verifyOtp', 'https://other.example')).status, 403);
     assert.equal(upstream.mock.callCount(), 0);
+    const localPost = (from) => routes.POST(new NextRequest('http://localhost:3148/api/trpc/logout', {
+      method: 'POST', headers: { host: '127.0.0.1:3148', origin: from },
+    }), { params: Promise.resolve({procedure:'logout'}) });
+    assert.equal((await localPost('http://127.0.0.1:3148')).status, 200);
+    assert.equal((await localPost('http://127.0.0.1:3147')).status, 403);
+    assert.equal((await localPost('http://localhost:3148')).status, 403);
     const response = await call('auth.verifyOtp');
     assert.equal(received, 'Bearer session-value');
     assert.equal((await response.json())[0].result.data.token, undefined);
