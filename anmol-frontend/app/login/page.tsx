@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { authRedirect } from '@/lib/authRedirect';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Form from 'next/form';
@@ -13,6 +14,11 @@ import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
 export default function LoginPage() {
   const router = useRouter();
   const { login: setAuth } = useAuth();
+  const [alternateLink, setAlternateLink] = useState('/register');
+  useEffect(() => {
+    const next = authRedirect(window.location.search);
+    if (next !== '/') setAlternateLink('/register?redirect=' + encodeURIComponent(next));
+  }, []);
   
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -37,7 +43,7 @@ export default function LoginPage() {
   const verifyOtpMutation = trpc.auth.verifyOtp.useMutation({
     onSuccess: (data) => {
       setAuth(data.user);
-      router.push('/');
+      router.replace(authRedirect(window.location.search));
     },
     onError: (err) => {
       setError(err.message);
@@ -47,7 +53,7 @@ export default function LoginPage() {
   const googleAuthMutation = trpc.auth.googleAuth.useMutation({
     onSuccess: (data) => {
       setAuth(data.user);
-      router.push('/');
+      router.replace(authRedirect(window.location.search));
     },
     onError: (err) => {
       setError(err.message);
@@ -87,7 +93,7 @@ export default function LoginPage() {
             <h2 className="text-[26px] font-bold text-gray-900 tracking-tight">Sign in to your account</h2>
             <p className="mt-1.5 text-sm text-gray-500">
               New to Anmol Vastralay?{' '}
-              <Link href="/register" className="font-semibold text-[#85142b] hover:underline transition-colors">
+              <Link href={alternateLink} className="font-semibold text-[#85142b] hover:underline transition-colors">
                 Create account →
               </Link>
             </p>

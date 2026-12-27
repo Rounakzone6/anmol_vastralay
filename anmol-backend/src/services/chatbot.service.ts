@@ -29,7 +29,7 @@ export class ChatbotService {
     if (apiKey) {
       this.genAI = new GoogleGenerativeAI(apiKey);
       this.model = this.genAI.getGenerativeModel({
-        model: 'gemini-1.5-flash',
+        model: this.config.get<string>('GEMINI_MODEL') || 'gemini-flash-latest',
         systemInstruction: `You are a helpful and polite WhatsApp assistant for 'Anmol Vastralay', a luxury clothing and bridal wear store.
 You MUST ALWAYS reply in clear, professional English.
 Example: "Hello! Your order has been processed successfully."
@@ -86,8 +86,21 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
     }
   }
 
+  async findWhatsappUser(phone: string) {
+    const digits = phone.replace(/^whatsapp:/, '').replace(/^\+/, '');
+    if (!/^\d{10,15}$/.test(digits)) return null;
+    const candidates = [digits, '+' + digits];
+    if (/^91\d{10}$/.test(digits)) candidates.push(digits.slice(2));
+    const users = await this.prisma.user.findMany({
+      where: { phone: { in: candidates }, phoneVerified: true },
+      select: { id: true },
+      take: 2,
+    });
+    return users.length === 1 ? users[0] : null;
+  }
+
   async processMessage(
-    phone: string,
+    sender: string | { userId: string | null },
     text: string,
     mediaUrl?: string,
     mimeType?: string,
@@ -105,8 +118,10 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
       }
 
       if (mediaUrl && mimeType) {
-        this.logger.log(`Fetching media from: ${mediaUrl}`);
-        const response = await fetch(mediaUrl);
+        const response = await fetch(mediaUrl, {
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw new Error('WhatsApp media unavailable');
         const arrayBuffer = await response.arrayBuffer();
         const base64 = Buffer.from(arrayBuffer).toString('base64');
         parts.push({
@@ -127,23 +142,29 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
           : undefined;
       if (functionCalls && functionCalls.length > 0) {
         const call = functionCalls[0] as unknown as LocalFunctionCall;
+        const customerId = async () =>
+          typeof sender === 'string'
+            ? (await this.findWhatsappUser(sender))?.id
+            : sender.userId;
         let functionResponse: Record<string, unknown> = {};
         this.logger.log(`AI called function: ${call.name}`);
 
         if (call.name === 'checkOrderStatus') {
           const args = call.args;
           try {
-            const cleanPhone = phone.replace(/^whatsapp:/, '');
-            const user = await this.prisma.user.findFirst({
-              where: { phone: cleanPhone },
-            });
+            const userId = await customerId();
+            const order = userId
+              ? await this.prisma.$primary().order.findUnique({
+                  where: { id: String(args.orderId), userId },
+                  select: {
+                    status: true,
+                    totalAmount: true,
+                    items: { select: { product: { select: { name: true } } } },
+                  },
+                })
+              : null;
 
-            const order = await this.prisma.order.findUnique({
-              where: { id: String(args.orderId) },
-              include: { items: { include: { product: true } } },
-            });
-
-            if (order && user && order.userId === user.id) {
+            if (order) {
               functionResponse = {
                 status: order.status,
                 totalAmount: order.totalAmount,
@@ -167,9 +188,9 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
               pageSize: 3,
             });
             functionResponse = {
-              products: products.items.map((p: any) => ({
+              products: products.items.map((p) => ({
                 name: p.name,
-                price: p.netPrice,
+                price: p.sellingPrice,
               })),
             };
           } catch (e: unknown) {
@@ -178,22 +199,20 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
           }
         } else if (call.name === 'getStoreInfo') {
           functionResponse = {
-            location: 'Anmol Vastralay, Main Market, City Center',
+            location:
+              'Anmol Vastralay, Baliwan Sagar, Kuchaikote, Gopalganj, Bihar 841501',
             returnPolicy:
               'We offer a 7-day hassle-free return policy for unused items.',
-            delivery: 'Standard delivery takes 3-5 business days.',
+            delivery:
+              'Standard delivery takes 5-7 business days. Check your delivery fee at checkout.',
           };
         } else if (call.name === 'escalateToHuman') {
           try {
-            const cleanPhone = phone.replace(/^whatsapp:/, '');
-            const user = await this.prisma.user.findFirst({
-              where: { phone: cleanPhone },
-            });
-
-            if (user) {
+            const userId = await customerId();
+            if (userId) {
               const ticket = await this.prisma.supportTicket.create({
                 data: {
-                  userId: user.id,
+                  userId,
                   subject: String(call.args.subject),
                   status: 'OPEN',
                   messages: {

@@ -1,6 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { parseVariants } = require('../lib/variants.ts');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseVariants } from '../lib/variants.ts';
 
 test('stock stays aligned with its size, including zero', () => {
   const row = { color: ' Red ', sizes: 'S, M, L', stockQtys: '3,0,8' };

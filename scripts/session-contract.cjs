@@ -48,6 +48,12 @@ for (const app of ['anmol-admin', 'anmol-frontend']) {
       assert.match(response.headers.get('set-cookie'), /Secure/i);
     }
     assert.equal((await call('logout')).cookies.get(cookie).maxAge, 0);
+    upstream.mock.mockImplementation(async () =>
+      Response.json([{error:{data:{code:'UNAUTHORIZED', path:'auth.me'}}}], {status:401}));
+    const guest = await routes.GET(new NextRequest(origin + '/api/trpc/auth.me?batch=1'),
+      {params: Promise.resolve({procedure:'auth.me'})});
+    assert.equal(guest.headers.has('set-cookie'), false);
+    assert.equal((await call('auth.me', origin, 'GET')).cookies.get(cookie).maxAge, 0);
     if (admin) {
       upstream.mock.mockImplementation(async () =>
         Response.json([{result:{data:{token:'customer', user:{role:'CUSTOMER'}}}}]));

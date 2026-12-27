@@ -1,4 +1,4 @@
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/trpc';
+const apiUrl = (process.env.INTERNAL_TRPC_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/trpc').replace(/\/$/, '');
 
 export async function fetchPublicTrpc<T>(procedure: string, input?: unknown): Promise<T | null> {
   try {

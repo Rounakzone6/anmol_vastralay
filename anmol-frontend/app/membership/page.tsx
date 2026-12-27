@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import Link from 'next/link';
@@ -19,16 +19,21 @@ import {
   ArrowRight,
   RotateCcw,
   Star,
-  ChevronRight,
   AlertCircle,
 } from 'lucide-react';
 import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
+import { canRetryVerification, paymentProof } from './verification';
 
 export default function MembershipPage() {
   const router = useRouter();
   const { isAuthenticated, isHydrated, user } = useAuth();
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [paymentReported, setPaymentReported] = useState(false);
+  const [scriptFailed, setScriptFailed] = useState(false);
+  const checkoutLocked = useRef(false);
+  const checkoutUser = useRef<string | undefined>(undefined);
 
   const utils = trpc.useUtils();
 
@@ -39,31 +44,61 @@ export default function MembershipPage() {
   );
 
   const verifyPayment = trpc.membership.verifyPayment.useMutation({
+    retry: (failures, err) => failures < 2 && canRetryVerification(err.data?.code),
+    retryDelay: (attempt) => 2000 * (attempt + 1),
     onSuccess: () => {
+      setErrorMsg('');
       setSuccessMsg('🎉 Congratulations! You are now a proud member of the Anmol VIP Royal Club!');
       utils.membership.getMyMembership.invalidate();
       utils.auth.me.invalidate();
     },
     onError: (err) => {
-      setErrorMsg('Payment verification failed: ' + err.message);
+      setErrorMsg(canRetryVerification(err.data?.code)
+        ? 'Payment confirmation is pending. Keep this page open and retry verification without paying again.'
+        : 'We could not confirm this payment. Contact support before paying again.');
     },
   });
 
+  const closeCheckout = () => {
+    checkoutLocked.current = false;
+    setCheckoutOpen(false);
+  };
+
   const createOrder = trpc.membership.createOrder.useMutation({
     onSuccess: (data) => {
+      if (data.amount !== plan?.price || data.plan.durationDays !== plan.durationDays) {
+        closeCheckout();
+        void utils.membership.getPlan.invalidate();
+        setErrorMsg('The membership plan changed. Review the new terms before joining.');
+        return;
+      }
+      let finished = false;
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'dummy_key_id',
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
         amount: Math.round(data.amount * 100),
         currency: 'INR',
         name: 'Anmol Vastralay',
         description: 'Anmol VIP Royal Club Membership',
         order_id: data.razorpayOrderId,
-        handler: function (response: any) {
-          verifyPayment.mutate({
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature,
-          });
+        modal: {
+          ondismiss: () => {
+            if (finished) return;
+            finished = true;
+            closeCheckout();
+          },
+        },
+        handler: (response: unknown) => {
+          if (finished) return;
+          finished = true;
+          setCheckoutOpen(false);
+          setPaymentReported(true);
+          const proof = paymentProof(data.razorpayOrderId, response);
+          if (!proof) {
+            setErrorMsg('Payment details could not be confirmed. Contact support before paying again.');
+            return;
+          }
+          setErrorMsg('');
+          verifyPayment.mutate(proof);
         },
         prefill: {
           name: user?.name || 'Valued Customer',
@@ -75,34 +110,60 @@ export default function MembershipPage() {
         },
       };
 
-      const rzp = new (window as any).Razorpay(options);
-      rzp.on('payment.failed', function (response: any) {
-        setErrorMsg('Payment cancelled or failed: ' + response.error.description);
-      });
-      rzp.open();
+      try {
+        const rzp = new (window as any).Razorpay(options);
+        rzp.on('payment.failed', () => {
+          if (!finished) setErrorMsg('Payment failed. Check the payment status before trying again.');
+        });
+        rzp.open();
+      } catch {
+        if (finished) return;
+        finished = true;
+        closeCheckout();
+        setErrorMsg('Could not open Razorpay. Reload the page and try again.');
+      }
     },
     onError: (err) => {
+      closeCheckout();
       setErrorMsg(err.message || 'Failed to initiate membership order');
     },
   });
 
+  const canRetry = verifyPayment.isError && canRetryVerification(verifyPayment.error.data?.code);
   const handleJoinClick = () => {
+    if (!isHydrated || verifyPayment.isPending) return;
     setErrorMsg('');
     setSuccessMsg('');
     if (!isAuthenticated) {
       router.push('/login?redirect=/membership');
       return;
     }
+    if (paymentReported) {
+      // Retry only the existing in-memory proof, never a second order.
+      if (canRetry && verifyPayment.variables && checkoutUser.current === user?.id) {
+        verifyPayment.mutate(verifyPayment.variables);
+      }
+      return;
+    }
+    if (checkoutLocked.current || !plan || !myMembership || myMembership.isMember) return;
+    if (!process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || scriptFailed || typeof (window as any).Razorpay !== 'function') {
+      setErrorMsg('Razorpay is unavailable. Wait a moment or reload this page.');
+      return;
+    }
+    checkoutUser.current = user?.id;
+    checkoutLocked.current = true;
+    setCheckoutOpen(true);
     createOrder.mutate();
   };
 
   const isMember = myMembership?.isMember;
-  const currentPrice = plan?.price ?? 1;
+  const currentPrice = plan?.price ?? '…';
   const deliveryCharge = plan?.deliveryCharge ?? 20;
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-slate-900 pb-20">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive"
+        onReady={() => setScriptFailed(false)} onError={() => setScriptFailed(true)} />
 
       {/* Hero Section */}
       <div className="relative overflow-hidden bg-gradient-to-br from-[#1c060d] via-[#3d0917] to-[#85142b] text-white py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
@@ -167,7 +228,7 @@ export default function MembershipPage() {
         {errorMsg && (
           <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-xl flex items-center gap-3 shadow-sm">
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-            <p className="text-sm font-medium">{errorMsg}</p>
+            <p role="alert" className="text-sm font-medium">{errorMsg}</p>
           </div>
         )}
 
@@ -251,7 +312,7 @@ export default function MembershipPage() {
                 </h2>
 
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Join our exclusive inner circle for just <strong>₹{currentPrice}</strong> for an entire year. Never pay standard ₹{deliveryCharge} delivery fees again, and receive royal styling perks with every bridal and festive purchase.
+                  Join our exclusive inner circle for <strong>₹{currentPrice}</strong> for {plan?.durationDays ?? '…'} days. Save ₹{deliveryCharge} on delivery with every order.
                 </p>
 
                 <div className="space-y-2.5 pt-2 text-sm text-slate-700">
@@ -273,13 +334,12 @@ export default function MembershipPage() {
               {/* Price & Action Column */}
               <div className="lg:col-span-5 bg-gradient-to-br from-amber-50/80 via-[#fffbf3] to-rose-50/50 rounded-2xl p-6 sm:p-8 border border-amber-200/70 text-center flex flex-col justify-between">
                 <div>
-                  <span className="text-xs uppercase tracking-widest text-slate-500 font-semibold">Annual VIP Membership</span>
+                  <span className="text-xs uppercase tracking-widest text-slate-500 font-semibold">VIP Membership</span>
                   <div className="flex items-baseline justify-center gap-2 my-3">
                     <span className="text-4xl sm:text-5xl font-extrabold text-[#85142b]">
                       ₹{currentPrice}
                     </span>
-                    <span className="text-slate-400 text-sm font-medium line-through">₹499</span>
-                    <span className="text-slate-600 text-sm font-medium">/ 1 Year</span>
+                    <span className="text-slate-600 text-sm font-medium">/ {plan?.durationDays ?? '…'} days</span>
                   </div>
                   <p className="text-xs text-emerald-700 font-semibold bg-emerald-50 border border-emerald-100 py-1 px-3 rounded-full inline-block">
                     Save ₹{deliveryCharge} on your very first order!
@@ -289,11 +349,14 @@ export default function MembershipPage() {
                 <div className="mt-6 space-y-3">
                   <button
                     onClick={handleJoinClick}
-                    disabled={createOrder.isPending || verifyPayment.isPending || isPlanLoading}
+                    disabled={!isHydrated || checkoutOpen || verifyPayment.isPending ||
+                      (paymentReported ? !canRetry : !plan || (isAuthenticated && !myMembership))}
                     className="w-full py-4 px-6 rounded-xl bg-gradient-to-r from-[#85142b] via-[#a31a38] to-[#85142b] text-white font-bold text-base shadow-xl shadow-rose-950/20 hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-75"
                   >
-                    {createOrder.isPending || verifyPayment.isPending ? (
-                      <DiyaButtonLoader text="Activating Royal Status..." />
+                    {checkoutOpen || verifyPayment.isPending ? (
+                      <DiyaButtonLoader text={checkoutOpen ? 'Opening checkout…' : 'Verifying payment…'} />
+                    ) : paymentReported ? (
+                      <span>{canRetry ? 'Retry payment verification' : verifyPayment.isSuccess ? 'Payment confirmed' : 'Check with support'}</span>
                     ) : (
                       <>
                         <Crown className="w-5 h-5 text-amber-300" />
@@ -301,6 +364,10 @@ export default function MembershipPage() {
                       </>
                     )}
                   </button>
+                  {!paymentReported && !isPlanLoading && !isMembershipLoading &&
+                    (!plan || (isAuthenticated && !myMembership)) && (
+                    <p role="alert" className="text-sm text-rose-800">Membership details are unavailable. Please reload this page.</p>
+                  )}
 
                   <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -414,7 +481,7 @@ export default function MembershipPage() {
             </div>
 
             <div className="py-4 space-y-1.5">
-              <h3 className="font-semibold text-slate-900">Can I renew my membership after 1 year?</h3>
+              <h3 className="font-semibold text-slate-900">Can I renew my membership after it expires?</h3>
               <p className="text-slate-600 text-xs sm:text-sm">
                 Yes, you can renew your membership anytime directly from your profile or this page to maintain continuous VIP privileges.
               </p>

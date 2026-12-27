@@ -10,7 +10,7 @@ const FAQS = [
     questions: [
       {
         q: "How do I track my order?",
-        a: "Once your order is shipped, you will receive an email and an SMS with the tracking link. You can also track your order directly from the 'Your orders' section in your Anmol Vastralay profile."
+        a: "Sign in and open Your orders to see the latest status and history for each order."
       },
       {
         q: "Can I modify or cancel my order after placing it?",
@@ -40,7 +40,7 @@ const FAQS = [
       },
       {
         q: "Is it safe to use my credit/debit card on your website?",
-        a: "Absolutely. We use industry-standard encryption protocols to ensure your payment information is 100% secure. We do not store your card details."
+        a: "Razorpay handles online payments. Enter card details only in the payment window. Our support team will never ask for your PIN or one-time payment code."
       }
     ]
   }

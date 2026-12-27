@@ -135,7 +135,11 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
             const text =
               msg.message.conversation || msg.message.extendedTextMessage?.text;
             if (text) {
-              void this.handleIncomingMessage(msg.key.remoteJid, text);
+              void this.handleIncomingMessage(
+                msg.key.remoteJid,
+                text,
+                msg.key.remoteJidAlt,
+              );
             }
           }
         }
@@ -146,16 +150,17 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
   private async handleIncomingMessage(
     jid: string | null | undefined,
     text: string,
+    alternate?: string | null,
   ) {
-    if (!jid || !this.sock) return;
+    if (!jid || !this.sock || !/^\d+@(s\.whatsapp\.net|lid)$/.test(jid)) return;
     try {
-      this.logger.log(`Received WhatsApp message from ${jid}: ${text}`);
-      const phone = jid.split('@')[0];
-
-      const cleanPhone = phone.replace(/^91/, ''); // Simple cleanup assuming Indian numbers
-      const user = await this.prisma.user.findFirst({
-        where: { phone: { endsWith: cleanPhone } },
-      });
+      // Linked-device identifiers aren't phone numbers. Never use a group or partial number as a customer ID.
+      const phoneJid = [jid, alternate].find((id) =>
+        id?.endsWith('@s.whatsapp.net'),
+      );
+      const user = phoneJid
+        ? await this.chatbotService.findWhatsappUser(phoneJid.split('@')[0])
+        : null;
 
       if (user) {
         // Check if user has an OPEN ticket
@@ -180,7 +185,10 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
       }
 
       // No open ticket, let AI handle it
-      const reply = await this.chatbotService.processMessage(phone, text);
+      const reply = await this.chatbotService.processMessage(
+        { userId: user?.id ?? null },
+        text,
+      );
       await this.sock.sendMessage(jid, { text: reply });
       this.logger.log(`Replied to ${jid} via AI Chatbot`);
     } catch (err) {

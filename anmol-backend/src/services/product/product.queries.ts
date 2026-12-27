@@ -34,28 +34,11 @@ export class ProductQueries {
   async list(input?: z.infer<typeof ListProductSchema>, isStaff = false) {
     const canIncludeInactive = Boolean(isStaff && input?.includeInactive);
 
-    // 0. Bloom Filter Fast Path: If search term is definitely not present, skip DB completely
-    if (
-      !canIncludeInactive &&
-      input?.search &&
-      input.search.trim().length >= 2 &&
-      this.bloomFilter
-    ) {
-      const mightMatch = this.bloomFilter.mightMatchQuery(input.search);
-      if (!mightMatch) {
-        return {
-          items: [],
-          total: 0,
-          page: input?.page ?? 1,
-          pageSize: input?.pageSize ?? 20,
-          totalPages: 0,
-          bloomFilterRejected: true,
-        };
-      }
-    }
-
-    const cacheKey = `product:list:${canIncludeInactive ? 'staff:' : 'pub:'}${JSON.stringify(input || {})}`;
-    const cachedData = await safeCacheGet<any>(cacheKey);
+    // The prefix index cannot rule out SKU, description, or substring matches.
+    // POS and inventory editors must read current stock after checkout.
+    const db = isStaff ? this.prisma.$primary() : this.prisma;
+    const cacheKey = `product:list:pub:${JSON.stringify(input || {})}`;
+    const cachedData = isStaff ? null : await safeCacheGet<any>(cacheKey);
     if (cachedData) {
       return cachedData;
     }
@@ -100,14 +83,14 @@ export class ProductQueries {
     };
 
     const [items, total] = await Promise.all([
-      this.prisma.product.findMany({
+      db.product.findMany({
         where,
         select: productPublicSelect,
         orderBy: { updatedAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      this.prisma.product.count({ where }),
+      db.product.count({ where }),
     ]);
 
     const result = {
@@ -119,17 +102,18 @@ export class ProductQueries {
     };
 
     // Cache for 10 minutes
-    await safeCacheSet(cacheKey, result, 600);
+    if (!isStaff) await safeCacheSet(cacheKey, result, 600);
 
     return result;
   }
 
   async getById(id: string, isStaff = false) {
-    const cacheKey = `product:id:${isStaff ? 'staff:' : 'pub:'}${id}`;
-    const cachedData = await safeCacheGet<any>(cacheKey);
+    const db = isStaff ? this.prisma.$primary() : this.prisma;
+    const cacheKey = `product:id:pub:${id}`;
+    const cachedData = isStaff ? null : await safeCacheGet<any>(cacheKey);
     if (cachedData) return cachedData;
 
-    const product = await this.prisma.product.findFirst({
+    const product = await db.product.findFirst({
       where: {
         id,
         ...(isStaff ? {} : { isActive: true }),
@@ -138,16 +122,13 @@ export class ProductQueries {
     });
     if (!product) notFound('Product');
     const result = mapProduct(product);
-    await safeCacheSet(cacheKey, result, 600);
+    if (!isStaff) await safeCacheSet(cacheKey, result, 600);
     return result;
   }
 
   async getBySlug(slug: string, isStaff = false) {
-    const cacheKey = `product:slug:${isStaff ? 'staff:' : 'pub:'}${slug}`;
-    const cachedData = await safeCacheGet<any>(cacheKey);
-    if (cachedData) return cachedData;
-
-    const product = await this.prisma.product.findFirst({
+    // Sales change variant stock independently of catalog edits.
+    const product = await this.prisma.$primary().product.findFirst({
       where: {
         slug,
         ...(isStaff ? {} : { isActive: true }),
@@ -155,13 +136,11 @@ export class ProductQueries {
       select: productPublicSelect,
     });
     if (!product) notFound('Product');
-    const result = mapProduct(product);
-    await safeCacheSet(cacheKey, result, 600);
-    return result;
+    return mapProduct(product);
   }
 
   async getOutOfStockVariants() {
-    const variants = await this.prisma.productVariant.findMany({
+    const variants = await this.prisma.$primary().productVariant.findMany({
       where: { stockQty: { lte: 0 } },
       include: {
         product: {

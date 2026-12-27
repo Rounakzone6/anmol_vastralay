@@ -46,7 +46,8 @@ async function relay(req: NextRequest, context: Context) {
   }
   const response = NextResponse.json(payload, { status: upstream.status, headers });
   if (session) response.cookies.set(cookie, session, { ...options, maxAge: 604800 });
-  else if (results.some(entry => entry?.error?.data?.code === 'UNAUTHORIZED' && entry.error.data.path === 'auth.me')) {
+  // A slow guest request may complete after sign-in. It has no session to clear.
+  else if (token && results.some(entry => entry?.error?.data?.code === 'UNAUTHORIZED' && entry.error.data.path === 'auth.me')) {
     response.cookies.set(cookie, '', {...options, maxAge: 0});
   }
   return response;

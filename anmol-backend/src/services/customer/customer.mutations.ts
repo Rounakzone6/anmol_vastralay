@@ -1,4 +1,5 @@
 import { PrismaService } from '@backend/services/prisma.service';
+import type { Prisma } from '@prisma/client';
 import { CloudinaryService } from '@backend/services/cloudinary.service';
 import { AuthService } from '@backend/services/auth.service';
 import { OtpService } from '@backend/services/otp.service';
@@ -134,92 +135,66 @@ export class CustomerMutations {
     });
   }
 
-  async addAddress(userId: string, input: z.infer<typeof AddAddressSchema>) {
-    if (input.isDefault) {
-      await this.prisma.address.updateMany({
-        where: { userId },
-        data: { isDefault: false },
-      });
-    }
-
-    // If this is the first address, make it default
-    const count = await this.prisma.address.count({ where: { userId } });
-    const isDefault = input.isDefault || count === 0;
-
-    return this.prisma.address.create({
-      data: {
-        ...input,
-        isDefault,
-        userId,
-      },
-    });
-  }
-
-  async updateAddress(
+  // Serialize address changes for the same customer, including concurrent first addresses.
+  private async changeAddresses<T>(
     userId: string,
-    input: z.infer<typeof UpdateAddressSchema>,
+    change: (tx: Prisma.TransactionClient) => Promise<T>,
   ) {
-    const { id, ...data } = input;
-
-    // Verify ownership
-    const address = await this.prisma.address.findFirst({
-      where: { id, userId },
-    });
-    if (!address) notFound('Address');
-
-    if (data.isDefault) {
-      await this.prisma.address.updateMany({
-        where: { userId, NOT: { id } },
-        data: { isDefault: false },
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const result = await change(tx);
+      const preferred = await tx.address.findFirst({
+        where: {userId},
+        orderBy: [{isDefault:'desc'}, {createdAt:'asc'}, {id:'asc'}],
+        select: {id:true, isDefault:true},
       });
-    }
-
-    return this.prisma.address.update({
-      where: { id },
-      data,
-    });
-  }
-
-  async deleteAddress(userId: string, addressId: string) {
-    const address = await this.prisma.address.findFirst({
-      where: { id: addressId, userId },
-    });
-    if (!address) notFound('Address');
-
-    await this.prisma.address.delete({ where: { id: addressId } });
-
-    // If deleted address was default, set the first remaining as default
-    if (address.isDefault) {
-      const first = await this.prisma.address.findFirst({
-        where: { userId },
-        orderBy: { createdAt: 'asc' },
-      });
-      if (first) {
-        await this.prisma.address.update({
-          where: { id: first.id },
-          data: { isDefault: true },
+      if (preferred) {
+        await tx.address.updateMany({
+          where: {userId, id:{not:preferred.id}, isDefault:true},
+          data: {isDefault:false},
         });
+        if (!preferred.isDefault) {
+          await tx.address.update({where:{id:preferred.id}, data:{isDefault:true}});
+        }
       }
-    }
-
-    return { success: true };
+      return result;
+    });
   }
 
-  async setDefaultAddress(userId: string, addressId: string) {
-    const address = await this.prisma.address.findFirst({
-      where: { id: addressId, userId },
+  async addAddress(userId: string, input: z.infer<typeof AddAddressSchema>) {
+    return this.changeAddresses(userId, async tx=>{
+      if (input.isDefault) await tx.address.updateMany({where:{userId,isDefault:true},data:{isDefault:false}});
+      const isDefault = input.isDefault || !(await tx.address.count({where:{userId}}));
+      return tx.address.create({data:{...input, userId, isDefault}});
     });
-    if (!address) notFound('Address');
+  }
 
-    await this.prisma.address.updateMany({
-      where: { userId },
-      data: { isDefault: false },
+  async updateAddress(userId:string, input:z.infer<typeof UpdateAddressSchema>) {
+    const { id, ...data } = input;
+    return this.changeAddresses(userId, async tx=>{
+      const current = await tx.address.findUnique({where:{id,userId}});
+      if (!current) notFound('Address');
+      if (data.isDefault) {
+        await tx.address.updateMany({where:{userId,id:{not:id},isDefault:true},data:{isDefault:false}});
+      } else if (current.isDefault && data.isDefault === false) {
+        const other = await tx.address.findFirst({where:{userId,id:{not:id}}, orderBy:{createdAt:'asc'}});
+        if (other) await tx.address.update({where:{id:other.id},data:{isDefault:true}});
+        else data.isDefault = true;
+      }
+      return tx.address.update({where:{id,userId},data});
     });
+  }
 
-    return this.prisma.address.update({
-      where: { id: addressId },
-      data: { isDefault: true },
+  async deleteAddress(userId:string, addressId:string) {
+    return this.changeAddresses(userId,async tx=>{
+      const removed = await tx.address.deleteMany({where:{id:addressId,userId}});
+      if (!removed.count) notFound('Address');
+      return {success:true};
     });
+  }
+
+  async setDefaultAddress(userId:string,addressId:string) {
+    return this.updateAddress(userId,{id:addressId,isDefault:true});
   }
 
   async sendOtp(userId: string, input: z.infer<typeof SendOtpSchema>) {

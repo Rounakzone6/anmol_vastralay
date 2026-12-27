@@ -33,16 +33,26 @@ export class ChatController {
   @Throttle({ default: { limit: 15, ttl: 60000 } }) // 15 requests/min per IP
   @Post('message')
   async handleMessage(@Body() body: ChatRequestBody, @Req() req: Request) {
-    let userText = (body.message || '').trim();
+    let userText = typeof body?.message === 'string' ? body.message.trim() : '';
 
-    if (!userText && body.messages && body.messages.length > 0) {
+    if (
+      !userText &&
+      Array.isArray(body?.messages) &&
+      body.messages.length > 0
+    ) {
       const last = body.messages[body.messages.length - 1];
+      if (last?.role !== 'user')
+        throw new BadRequestException('Expected a user message');
       if (typeof last.content === 'string') {
         userText = last.content.trim();
       } else if (typeof last.text === 'string') {
         userText = last.text.trim();
-      } else if (Array.isArray(last.parts) && last.parts[0]?.text) {
-        userText = last.parts[0].text.trim();
+      } else if (Array.isArray(last.parts)) {
+        userText = last.parts
+          .filter((part) => typeof part?.text === 'string')
+          .map((part) => part.text)
+          .join('\n')
+          .trim();
       }
     }
 
@@ -61,16 +71,12 @@ export class ChatController {
     // Client-supplied body.phone is strictly ignored on the web interface to prevent caller spoofing.
     const authHeader = req.headers.authorization || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    let verifiedPhone = '';
-    let isAuthenticated = false;
+    let userId: string | null = null;
 
     if (token) {
       try {
         const user = await this.authService.getUserFromToken(token);
-        if (user && user.phone) {
-          verifiedPhone = user.phone;
-          isAuthenticated = true;
-        }
+        userId = user?.id ?? null;
       } catch (err) {
         this.logger.debug('Invalid bearer token provided on chat request');
       }
@@ -78,11 +84,11 @@ export class ChatController {
 
     // Privacy & Security: Log metadata only. NEVER log customer phone numbers or message content.
     this.logger.log(
-      `Web chat request received [length: ${userText.length}, authenticated: ${isAuthenticated}]`,
+      `Web chat request received [length: ${userText.length}, authenticated: ${!!userId}]`,
     );
 
     const reply = await this.chatbotService.processMessage(
-      verifiedPhone,
+      { userId },
       userText,
     );
     return { reply };

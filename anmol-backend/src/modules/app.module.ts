@@ -12,7 +12,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { BullBoardModule } from '@bull-board/nestjs';
 import { ExpressAdapter } from '@bull-board/express';
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
-import { redis } from '@backend/config/redis.config';
+import { redisUrl } from '@backend/config/redis.config';
 import { NotificationQueueService } from '@backend/services/notification-queue.service';
 import { NotificationProcessor } from '@backend/processors/notification.processor';
 import { AbandonedCartCron } from '@backend/cron/abandoned-cart.cron';
@@ -63,7 +63,8 @@ import { SearchBloomService } from '@backend/services/search-bloom.service';
     EmailModule,
     AuthModule,
     BullModule.forRoot({
-      connection: redis,
+      // Let BullMQ manage its own connections and blocking worker retry policy.
+      connection: { url: redisUrl },
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },

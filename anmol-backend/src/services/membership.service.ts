@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
 import { TRPCError } from '@trpc/server';
 import Razorpay from 'razorpay';
@@ -19,7 +19,6 @@ export const DEFAULT_VIP_BENEFITS = [
 
 @Injectable()
 export class MembershipService {
-  private readonly logger = new Logger(MembershipService.name);
   private readonly razorpay: Razorpay;
 
   constructor(private readonly prisma: PrismaService) {
@@ -33,7 +32,7 @@ export class MembershipService {
    * Get current active membership plan (Public)
    */
   async getPlan() {
-    let plan = await this.prisma.membershipPlan.findFirst({
+    let plan = await this.prisma.$primary().membershipPlan.findFirst({
       where: { isActive: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -75,7 +74,7 @@ export class MembershipService {
    * Check membership status for a user
    */
   async getMyMembership(userId: string) {
-    const user = await this.prisma.user.findUnique({
+    const user = await this.prisma.$primary().user.findUnique({
       where: { id: userId },
       select: {
         id: true,
@@ -175,7 +174,10 @@ export class MembershipService {
     const orderId = input.razorpay_order_id;
     const alreadyActivated = (record: { userId: string; endDate: Date }) => {
       if (record.userId !== userId) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: 'Payment belongs to another account.' });
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Payment belongs to another account.',
+        });
       }
       return {
         success: true,
@@ -194,49 +196,92 @@ export class MembershipService {
       this.razorpay.orders.fetch(orderId),
       this.razorpay.payments.fetch(paymentId),
     ]).catch(() => {
-      throw new TRPCError({ code: 'BAD_GATEWAY', message: 'Cannot confirm payment yet. Retry verification without paying again.' });
+      throw new TRPCError({
+        code: 'BAD_GATEWAY',
+        message:
+          'Cannot confirm payment yet. Retry verification without paying again.',
+      });
     });
     const notes = order.notes;
-    if (order.id !== orderId || notes?.type !== 'MEMBERSHIP' ||
-        notes.userId !== userId || typeof notes.planId !== 'string') {
-      throw new TRPCError({ code: 'FORBIDDEN', message: 'Membership order does not match your account.' });
+    if (
+      order.id !== orderId ||
+      notes?.type !== 'MEMBERSHIP' ||
+      notes.userId !== userId ||
+      typeof notes.planId !== 'string'
+    ) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'Membership order does not match your account.',
+      });
     }
     const amount = Number(order.amount);
-    if (payment.id !== paymentId || payment.order_id !== orderId ||
-        payment.status !== 'captured' || order.status !== 'paid' ||
-        order.currency !== 'INR' || payment.currency !== 'INR' ||
-        !Number.isSafeInteger(amount) || amount <= 0 || Number(payment.amount) !== amount ||
-        Number(payment.amount_refunded ?? 0) !== 0) {
-      throw new TRPCError({ code: 'CONFLICT', message: 'Full payment has not been confirmed. Check the transaction before paying again.' });
+    if (
+      payment.id !== paymentId ||
+      payment.order_id !== orderId ||
+      payment.status !== 'captured' ||
+      order.status !== 'paid' ||
+      order.currency !== 'INR' ||
+      payment.currency !== 'INR' ||
+      !Number.isSafeInteger(amount) ||
+      amount <= 0 ||
+      Number(payment.amount) !== amount ||
+      Number(payment.amount_refunded ?? 0) !== 0
+    ) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message:
+          'Full payment has not been confirmed. Check the transaction before paying again.',
+      });
     }
     const planId = notes.planId;
     // Older orders did not record the term. Only use their original plan at the same price.
-    const legacyPlan = notes.durationDays == null
-      ? await this.prisma.$primary().membershipPlan.findUnique({ where: { id: planId } })
-      : null;
+    const legacyPlan =
+      notes.durationDays == null
+        ? await this.prisma
+            .$primary()
+            .membershipPlan.findUnique({ where: { id: planId } })
+        : null;
     const durationDays = Number(notes.durationDays ?? legacyPlan?.durationDays);
-    if (!Number.isSafeInteger(durationDays) || durationDays < 1 ||
-        (legacyPlan && Math.round(Number(legacyPlan.price) * 100) !== amount)) {
-      throw new TRPCError({ code: 'CONFLICT', message: 'Please contact support to confirm your membership terms.' });
+    if (
+      !Number.isSafeInteger(durationDays) ||
+      durationDays < 1 ||
+      (legacyPlan && Math.round(Number(legacyPlan.price) * 100) !== amount)
+    ) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'Please contact support to confirm your membership terms.',
+      });
     }
 
     return this.prisma.$transaction(async (tx) => {
       // Serialize both duplicate callbacks and distinct early renewals for this customer.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
-      const existing = await tx.userMembership.findFirst({ where: { transactionId: paymentId } });
+      const existing = await tx.userMembership.findFirst({
+        where: { transactionId: paymentId },
+      });
       if (existing) return alreadyActivated(existing);
       const user = await tx.user.findUniqueOrThrow({
         where: { id: userId },
         select: { isMember: true, membershipExpiresAt: true },
       });
       const now = new Date();
-      const startDate = user.isMember && user.membershipExpiresAt && user.membershipExpiresAt > now
-        ? user.membershipExpiresAt : now;
+      const startDate =
+        user.isMember &&
+        user.membershipExpiresAt &&
+        user.membershipExpiresAt > now
+          ? user.membershipExpiresAt
+          : now;
       const expiresAt = new Date(startDate.getTime() + durationDays * 86400000);
       await tx.userMembership.create({
         data: {
-          userId, planId, amount: amount / 100, paymentMethod: 'RAZORPAY',
-          transactionId: paymentId, status: 'ACTIVE', startDate, endDate: expiresAt,
+          userId,
+          planId,
+          amount: amount / 100,
+          paymentMethod: 'RAZORPAY',
+          transactionId: paymentId,
+          status: 'ACTIVE',
+          startDate,
+          endDate: expiresAt,
         },
       });
       await tx.user.update({

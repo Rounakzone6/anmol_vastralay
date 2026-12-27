@@ -88,6 +88,10 @@ export function useRegister() {
   // Barcode Gun state
   const [barcodeInput, setBarcodeInput] = useState('');
   const saleAttempt = useRef({ fingerprint: '', key: '' });
+  // React Query publishes pending state on the next render. Scanner and
+  // keyboard events can arrive before that render.
+  const scanning = useRef(false);
+  const charging = useRef(false);
   const barcodeRef = useRef<HTMLInputElement>(null);
 
   // Financial States
@@ -111,26 +115,30 @@ export function useRegister() {
   const [showHeldModal, setShowHeldModal] = useState(false);
 
   const storageReady = useRef(false);
-  useEffect(() => {
-    // Restore only after hydration, before enabling writes on this register.
-    const frame = requestAnimationFrame(() => {
-      try {
-        const rows = JSON.parse(
-          localStorage.getItem('anmol_pos_held_carts') ?? '[]',
-        );
-        if (
-          !Array.isArray(rows) ||
-          rows.some((row) => !row?.id || !Array.isArray(row.items))
-        )
-          throw Error();
-        storageReady.current = true;
-        setHeldCarts(rows);
-      } catch {
-        toast.error('Parked bills could not be read. Check register storage.');
-      }
-    });
-    return () => cancelAnimationFrame(frame);
+  const reloadHeldCarts = useCallback(() => {
+    try {
+      const rows = JSON.parse(localStorage.getItem('anmol_pos_held_carts') ?? '[]');
+      if (!Array.isArray(rows) || rows.some(row => !row?.id || !Array.isArray(row.items)))
+        throw Error();
+      storageReady.current = true;
+      setHeldCarts(rows);
+    } catch {
+      storageReady.current = false;
+      toast.error('Parked bills could not be read. Check register storage.');
+    }
   }, []);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(reloadHeldCarts);
+    function changed(event: StorageEvent) {
+      if (event.key === 'anmol_pos_held_carts' || event.key === null) reloadHeldCarts();
+    }
+    window.addEventListener('storage', changed);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('storage', changed);
+    };
+  }, [reloadHeldCarts]);
 
   function saveHeldCarts(next: HeldCart[]) {
     if (!storageReady.current) {
@@ -140,7 +148,8 @@ export function useRegister() {
     try {
       const current = localStorage.getItem('anmol_pos_held_carts') ?? '[]';
       if (JSON.stringify(JSON.parse(current)) !== JSON.stringify(heldCarts)) {
-        toast.error('Parked bills changed in another tab. Please check that register.');
+        reloadHeldCarts();
+        toast.error('Parked bills changed in another tab. Review the updated list and retry.');
         return false;
       }
       localStorage.setItem('anmol_pos_held_carts', JSON.stringify(next));
@@ -168,6 +177,7 @@ export function useRegister() {
   const debouncedSearch = useDebounce(search, 250);
 
   // ─── tRPC Queries ──────────────────────────────────────────────────────────
+  const utils = trpc.useUtils();
   const {
     data: productData,
     refetch: refreshProducts,
@@ -204,7 +214,9 @@ export function useRegister() {
         toast.info(`Estimate ${data.invoiceNumber} generated!`);
       } else {
         toast.success(`Bill #${data.invoiceNumber} created successfully!`);
-        void refreshProducts();
+        void utils.product.list.invalidate();
+        void utils.product.getById.invalidate();
+        void utils.pos.getRecentBills.invalidate();
         refetchStats();
         if (showRecentModal) refetchBills();
       }
@@ -227,6 +239,7 @@ export function useRegister() {
     onError: (err) => {
       toast.error(err.message || 'Failed to complete checkout');
     },
+    onSettled: () => { charging.current = false; },
   });
 
   // Customer phone live search
@@ -341,11 +354,12 @@ export function useRegister() {
   const handleBarcodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = barcodeInput.trim();
-    if (!code || createOrder.isPending) return;
-    if (barcodeLookup.isPending) {
+    if (!code || charging.current || createOrder.isPending) return;
+    if (scanning.current || barcodeLookup.isPending) {
       toast.info('Wait for the previous scan and press Enter again.');
       return;
     }
+    scanning.current = true;
     setBarcodeInput('');
 
     try {
@@ -373,6 +387,8 @@ export function useRegister() {
       toast.error(
         err instanceof Error ? err.message : 'Error scanning barcode',
       );
+    } finally {
+      scanning.current = false;
     }
   };
 
@@ -389,12 +405,11 @@ export function useRegister() {
       paymentMethod,
       heldAt: new Date(),
     };
-
   }
 
   function busy() {
-    if (createOrder.isPending) return true;
-    if (!barcodeLookup.isPending) return false;
+    if (charging.current || createOrder.isPending) return true;
+    if (!scanning.current && !barcodeLookup.isPending) return false;
     toast.info('Wait for the barcode lookup to finish.');
     return true;
   }
@@ -476,6 +491,7 @@ export function useRegister() {
     if (!isEstimate && fingerprint !== saleAttempt.current.fingerprint) {
       saleAttempt.current = { fingerprint, key: crypto.randomUUID() };
     }
+    charging.current = true;
     createOrder.mutate({
       idempotencyKey: isEstimate ? undefined : saleAttempt.current.key,
       expectedAmountPaise: Math.round(grandTotal * 100),

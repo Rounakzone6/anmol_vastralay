@@ -33,9 +33,11 @@ export class ProductMutations {
   ) {}
 
   private async invalidateCache(): Promise<void> {
+    // The shared Redis client queues offline commands indefinitely.
+    if (redis.status !== 'ready') return;
     try {
       const stream = redis.scanStream({ match: 'product:*', count: 100 });
-      for await (const keys of stream) {
+      for await (const keys of stream as AsyncIterable<string[]>) {
         if (keys.length > 0) await redis.del(...keys);
       }
     } catch (err) {
@@ -360,12 +362,10 @@ export class ProductMutations {
     for (const { publicId } of images) {
       if (!publicId) continue;
       try {
-        const used = await this.prisma
-          .$primary()
-          .productImage.findFirst({
-            where: { publicId },
-            select: { id: true },
-          });
+        const used = await this.prisma.$primary().productImage.findFirst({
+          where: { publicId },
+          select: { id: true },
+        });
         if (!used) await this.cloudinary.deleteImage(publicId);
       } catch {
         // A cleanup failure must not turn a committed edit into a failed request.

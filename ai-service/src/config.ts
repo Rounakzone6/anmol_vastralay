@@ -11,6 +11,7 @@ function required(name: string): string {
 export const config = {
   port: Number(process.env.PORT || 3010),
   geminiApiKey: required('GEMINI_API_KEY'),
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
   backendApiUrl: (process.env.BACKEND_API_URL || 'http://localhost:3001').replace(
     /\/$/,
     '',

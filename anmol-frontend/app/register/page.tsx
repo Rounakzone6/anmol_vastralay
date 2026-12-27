@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { authRedirect } from '@/lib/authRedirect';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Form from 'next/form';
@@ -13,6 +14,11 @@ import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
 export default function RegisterPage() {
   const router = useRouter();
   const { login: setAuth } = useAuth();
+  const [alternateLink, setAlternateLink] = useState('/login');
+  useEffect(() => {
+    const next = authRedirect(window.location.search);
+    if (next !== '/') setAlternateLink('/login?redirect=' + encodeURIComponent(next));
+  }, []);
   
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -39,7 +45,7 @@ export default function RegisterPage() {
   const verifyOtpMutation = trpc.auth.verifyOtp.useMutation({
     onSuccess: (data) => {
       setAuth(data.user);
-      router.push('/');
+      router.replace(authRedirect(window.location.search));
     },
     onError: (err) => {
       setError(err.message);
@@ -49,7 +55,7 @@ export default function RegisterPage() {
   const googleAuthMutation = trpc.auth.googleAuth.useMutation({
     onSuccess: (data) => {
       setAuth(data.user);
-      router.push('/');
+      router.replace(authRedirect(window.location.search));
     },
     onError: (err) => {
       setError(err.message);
@@ -100,7 +106,7 @@ export default function RegisterPage() {
             <h2 className="text-[26px] font-bold text-gray-900 tracking-tight">Create your account</h2>
             <p className="mt-1.5 text-sm text-gray-500">
               Already have an account?{' '}
-              <Link href="/login" className="font-semibold text-[#85142b] hover:underline transition-colors">
+              <Link href={alternateLink} className="font-semibold text-[#85142b] hover:underline transition-colors">
                 Sign in →
               </Link>
             </p>
@@ -305,7 +311,7 @@ export default function RegisterPage() {
 
           <p className="mt-5 text-center text-[11px] text-gray-400 leading-relaxed lg:hidden">
             Already have an account?{' '}
-            <Link href="/login" className="font-semibold text-[#85142b] hover:underline">Sign in</Link>
+            <Link href={alternateLink} className="font-semibold text-[#85142b] hover:underline">Sign in</Link>
           </p>
 
           <p className="mt-4 text-center text-[11px] text-gray-500">

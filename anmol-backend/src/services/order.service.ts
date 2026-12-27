@@ -121,7 +121,7 @@ export class OrderService {
     // 2.1 Check customer membership status:
     // Members get Free Delivery (₹0).
     // Non-members pay delivery fee configured in MembershipPlan (default ₹20).
-    const user = await this.prisma.user.findUnique({
+    const user = await this.prisma.$primary().user.findUnique({
       where: { id: userId },
       select: { isMember: true, membershipExpiresAt: true },
     });
@@ -134,7 +134,7 @@ export class OrderService {
 
     let deliveryFee = 0;
     if (!isMember) {
-      const plan = await this.prisma.membershipPlan.findFirst({
+      const plan = await this.prisma.$primary().membershipPlan.findFirst({
         where: { isActive: true },
         orderBy: { createdAt: 'desc' },
       });
@@ -267,7 +267,7 @@ export class OrderService {
   }
 
   async getOrderHistory(userId: string) {
-    return this.prisma.order.findMany({
+    return this.prisma.$primary().order.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
       select: {
@@ -309,7 +309,7 @@ export class OrderService {
   }
 
   async getOrderDetails(userId: string, orderId: string) {
-    const order = await this.prisma.order.findFirst({
+    const order = await this.prisma.$primary().order.findFirst({
       where: { id: orderId, userId },
       select: {
         id: true,

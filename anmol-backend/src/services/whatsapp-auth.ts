@@ -20,17 +20,11 @@ export const usePrismaAuthState = async (
   };
 
   const readData = async (key: string) => {
-    try {
-      const row = await prisma.whatsappSession.findUnique({
-        where: { id: key },
-      });
-      if (row && row.data) {
-        return JSON.parse(row.data, BufferJSON.reviver);
-      }
-      return null;
-    } catch (error) {
-      return null;
-    }
+    // A failed database read must not start a fresh session over saved credentials.
+    const row = await prisma.$primary().whatsappSession.findUnique({
+      where: { id: key },
+    });
+    return row ? JSON.parse(row.data, BufferJSON.reviver) : null;
   };
 
   const removeData = async (key: string) => {

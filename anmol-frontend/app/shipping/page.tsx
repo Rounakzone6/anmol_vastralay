@@ -1,4 +1,5 @@
 import { pageMetadata } from '@/lib/seo';
+import Link from 'next/link';
 
 export const metadata = pageMetadata({
   title: 'Shipping & Returns Policy',
@@ -27,16 +28,13 @@ export default function ShippingReturnsPage() {
 
           <h3 className="text-xl font-semibold text-gray-900 mt-8 mb-4">2. Domestic Shipping Rates and Estimates</h3>
           <p>
-            We offer <strong>Free Standard Shipping</strong> on all orders above ₹999 across India.
+            Standard delivery takes 5–7 business days. Active VIP members receive free delivery.
+            For other orders, you can review the delivery fee at checkout before placing your order.
           </p>
-          <ul className="list-disc pl-6 space-y-3 my-6 text-gray-600">
-            <li><strong>Standard Shipping:</strong> 5-7 business days (Free for orders over ₹999, otherwise ₹50)</li>
-            <li><strong>Express Shipping:</strong> 2-3 business days (₹150 flat rate)</li>
-          </ul>
 
           <h3 className="text-xl font-semibold text-gray-900 mt-8 mb-4">3. In-Store Pickup</h3>
           <p>
-            You can skip the shipping fees with free local pickup at our Gopalganj store. After placing your order and selecting local pickup at checkout, your order will be prepared and ready for pick up within 1 business day. We will send you an email when your order is ready along with instructions.
+            For pickup at our Gopalganj store, <Link className="underline" href="/contact">contact us</Link> before placing your order to confirm availability.
           </p>
           
           <h2 className="text-2xl font-bold text-gray-900 border-b border-gray-100 pb-4 mt-12 mb-6">Returns & Refund Policy</h2>
@@ -59,7 +57,8 @@ export default function ShippingReturnsPage() {
 
           <h3 className="text-xl font-semibold text-gray-900 mt-8 mb-4">3. How to Initiate a Return</h3>
           <p>
-            To start a return, you can log into your <strong>My Account</strong> section, navigate to your orders, and click on the "Request Return" button next to the eligible item. Alternatively, you can contact us at <strong>anmolvastralay@gmail.com</strong>.
+            Find your order number in <Link className="underline" href="/orders">Your orders</Link> and
+            <Link className="underline" href="/contact"> contact support</Link> with the order number, item and reason for return.
           </p>
           <p>
             Once your return is accepted, we will arrange a return pickup from your delivery address. You do not need to ship the item yourself.

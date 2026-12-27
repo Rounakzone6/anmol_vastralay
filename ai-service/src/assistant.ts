@@ -1,9 +1,8 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { streamText, tool, type ModelMessage } from 'ai';
+import { stepCountIs, streamText, tool, type LanguageModel, type ModelMessage } from 'ai';
 import { z } from 'zod';
 import { config } from './config.js';
 import {
-  createCodOrder,
   getCheckoutData,
   getOrderDetails,
   searchProducts,
@@ -19,11 +18,10 @@ You can:
 - Answer store, shipping, returns, and contact questions from the knowledge base.
 - Search live products using searchProducts whenever the user asks what is available.
 - Get a user's order details only when an order ID is provided and the request is authenticated.
-- For order placement, first show the cart, total, and default saved address using getCheckoutSummary.
-- Place a COD order only after the authenticated user explicitly confirms the complete summary.
-- Never call placeCodOrder without an explicit confirmation in the current conversation.
+- Use getCheckoutSummary to show cart items and the merchandise subtotal. The selling price already includes product discounts.
+- For all purchases, including COD, send the customer to [Checkout](/checkout) to review availability, delivery fee, coupons, address and final price and explicitly confirm their order.
 
-You must not cancel, refund, or modify an order in this service. Razorpay payments must be completed through the website.
+This chat is read-only. Never claim that you placed, modified, cancelled or refunded an order. Even if the customer agrees in chat, they must confirm on the website.
 `;
 
 const google = createGoogleGenerativeAI({ apiKey: config.geminiApiKey });
@@ -37,9 +35,9 @@ async function loadKnowledgeBase(): Promise<string> {
   }
 }
 
-function toModelMessages(messages: unknown): ModelMessage[] {
-  if (!Array.isArray(messages)) {
-    throw new Error('messages must be an array');
+export function toModelMessages(messages: unknown): ModelMessage[] {
+  if (!Array.isArray(messages) || !messages.length) {
+    throw new Error('A user message is required');
   }
 
   const modelMessages: ModelMessage[] = messages.map((message) => {
@@ -47,14 +45,12 @@ function toModelMessages(messages: unknown): ModelMessage[] {
       throw new Error('Invalid message');
     }
     const value = message as { role?: unknown; content?: unknown; parts?: unknown };
-    if (value.role !== 'user' && value.role !== 'assistant' && value.role !== 'system') {
+    if (value.role !== 'user' && value.role !== 'assistant') {
       throw new Error('Invalid message role');
     }
-    if (typeof value.content === 'string') {
-      return { role: value.role, content: value.content };
-    }
-    if (Array.isArray(value.parts)) {
-      const text = value.parts
+    let text = typeof value.content === 'string' ? value.content.trim() : '';
+    if (!text && Array.isArray(value.parts)) {
+      text = value.parts
         .filter(
           (part): part is { type: 'text'; text: string } =>
             Boolean(part) &&
@@ -63,27 +59,33 @@ function toModelMessages(messages: unknown): ModelMessage[] {
             typeof (part as { text?: unknown }).text === 'string',
         )
         .map((part) => part.text)
-        .join('\n');
-      return { role: value.role, content: text };
+        .join('\n')
+        .trim();
     }
-    throw new Error('Message content is required');
+    if (!text) throw new Error('Message content is required');
+    return { role: value.role, content: text };
   });
 
-  // The UI starts with a local welcome message. Gemini conversations must
-  // begin with a user turn, so omit only assistant/system messages before it.
+  if (modelMessages.at(-1)?.role !== 'user') {
+    throw new Error('The conversation must end with a user message');
+  }
+  // Omit the UI's welcome message before the first user turn.
   const firstUserIndex = modelMessages.findIndex((message) => message.role === 'user');
-  return firstUserIndex > 0 ? modelMessages.slice(firstUserIndex) : modelMessages;
+  return modelMessages.slice(firstUserIndex);
 }
 
 export async function createChatResponse(
   messages: unknown,
   token?: string,
+  model: LanguageModel = google(config.geminiModel),
 ): Promise<Response> {
+  const conversation = toModelMessages(messages);
   const knowledgeBase = await loadKnowledgeBase();
   const result = streamText({
-    model: google('gemini-3.8-flash'),
+    model,
+    stopWhen: stepCountIs(4),
     system: `${SYSTEM_PROMPT}\n\nKnowledge base:\n${knowledgeBase}`,
-    messages: toModelMessages(messages),
+    messages: conversation,
     tools: {
       searchProducts: tool({
         description: 'Search live store products by name, color, material, or category.',
@@ -93,10 +95,7 @@ export async function createChatResponse(
         }),
         execute: async ({ search, categorySlug }) => {
           try {
-            const result = await searchProducts(
-              { search, categorySlug, pageSize: 5 },
-              token,
-            );
+            const result = await searchProducts({ search, categorySlug, pageSize: 5 });
             return result.products.length
               ? result
               : { message: `No products found for "${search}".` };
@@ -123,7 +122,7 @@ export async function createChatResponse(
       }),
       getCheckoutSummary: tool({
         description:
-          'Show the authenticated user their current cart, total, and saved default shipping address before a COD order. Do not place an order.',
+          'Show current cart items and merchandise subtotal before coupons and delivery. Direct the customer to /checkout for confirmation.',
         inputSchema: z.object({}),
         execute: async () => {
           if (!token) {
@@ -134,30 +133,6 @@ export async function createChatResponse(
           } catch (error) {
             console.error('getCheckoutSummary failed:', error);
             return { error: 'Checkout details are temporarily unavailable.' };
-          }
-        },
-      }),
-      placeCodOrder: tool({
-        description:
-          'Create a cash-on-delivery order from the authenticated user current cart and default saved address. Call only after the user explicitly confirms the cart, total, address, and COD method.',
-        inputSchema: z.object({
-          confirmed: z.literal(true),
-        }),
-        execute: async ({ confirmed }) => {
-          if (!token) {
-            return { error: 'Please sign in before placing an order.' };
-          }
-          if (!confirmed) {
-            return { error: 'Explicit confirmation is required.' };
-          }
-          try {
-            return await createCodOrder(token);
-          } catch (error) {
-            console.error('placeCodOrder failed:', error);
-            return {
-              error:
-                'Order could not be placed. Please check that your cart and default address are ready.',
-            };
           }
         },
       }),
