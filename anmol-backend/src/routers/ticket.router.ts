@@ -1,4 +1,5 @@
 import {
+  getPrimaryClient,
   publicProcedure,
   router,
   staffProcedure,
@@ -85,7 +86,8 @@ export const ticketRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const ticket = await ctx.prisma.$primary().supportTicket.findUnique({
+      const primary = getPrimaryClient(ctx.prisma);
+      const ticket = await primary.supportTicket.findUnique({
         where: { id: input.ticketId },
         include: { user: { select: { phone: true } } },
       });

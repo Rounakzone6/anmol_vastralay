@@ -73,18 +73,21 @@ async function relay(req: NextRequest, context: Context) {
   if (!upstream.headers.get('content-type')?.includes('application/json')) {
     return new Response('Service unavailable', { status: 502 });
   }
-  let payload: any;
+  let payload: unknown;
   try {
     payload = await upstream.json();
   } catch {
     return new Response('Service unavailable', { status: 502 });
   }
-  const results = Array.isArray(payload) ? payload : [payload];
+  const results = (Array.isArray(payload) ? payload : [payload]) as Array<{
+    result?: { data?: { token?: unknown; user?: { role?: string } } };
+    error?: { data?: { code?: string; path?: string } };
+  }>;
   let session: string | undefined;
   for (const [index, name] of procedure.split(',').entries()) {
     const data = results[index]?.result?.data;
     if (post && ['auth.verifyOtp', 'auth.googleAuth'].includes(name) && typeof data?.token === 'string') {
-      if (['ADMIN', 'STAFF'].includes(data.user?.role)) session = data.token;
+      if (['ADMIN', 'STAFF'].includes(data.user?.role ?? '')) session = data.token;
       delete data.token;
     }
   }

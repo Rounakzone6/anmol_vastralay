@@ -184,7 +184,7 @@ export default function ProductDetailsPage({
     const sizesForColor = matchingVariants.map((v: any) => v.size);
     if (sizesForColor.length > 0 && !sizesForColor.includes(selectedSize)) {
       const firstInStock = matchingVariants.find((v: any) => v.stockQty > 0);
-      setSelectedSize((firstInStock || matchingVariants[0]).size);
+      setSelectedSize((firstInStock || matchingVariants[0]).size || '');
     } else if (sizesForColor.length === 0) {
       setSelectedSize('');
     }

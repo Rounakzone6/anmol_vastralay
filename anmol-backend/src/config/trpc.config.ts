@@ -79,6 +79,11 @@ export function notFound(entity: string): never {
   throw new TRPCError({ code: 'NOT_FOUND', message: `${entity} not found` });
 }
 
+export function getPrimaryClient(db: PrismaClient): PrismaClient {
+  const candidate = db as PrismaClient & { $primary?: () => PrismaClient };
+  return typeof candidate.$primary === 'function' ? candidate.$primary() : db;
+}
+
 export function badRequest(message: string): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message });
 }

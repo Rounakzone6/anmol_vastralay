@@ -1,5 +1,9 @@
 import { computeSellingPrice } from '@backend/utils/pricing';
-import { router, staffProcedure } from '@backend/config/trpc.config';
+import {
+  getPrimaryClient,
+  router,
+  staffProcedure,
+} from '@backend/config/trpc.config';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -365,7 +369,8 @@ export const posRouter = router({
 
       let userId: string;
       if (cleanPhone) {
-        const existingCustomer = await ctx.prisma.$primary().user.findFirst({
+        const primary = getPrimaryClient(ctx.prisma);
+        const existingCustomer = await primary.user.findFirst({
           where: { OR: [{ phone: cleanPhone }, { phone: rawDigits }] },
           select: { id: true, name: true, role: true },
         });
@@ -718,8 +723,9 @@ export const posRouter = router({
     nowIst.setUTCHours(0, 0, 0, 0);
     const todayMidnight = new Date(nowIst.getTime() - IST_OFFSET_MS);
 
+    const primary = getPrimaryClient(ctx.prisma);
     const [todayOrders, todayPayments] = await Promise.all([
-      ctx.prisma.$primary().order.findMany({
+      primary.order.findMany({
         where: {
           source: 'POS',
           status: { not: 'CANCELLED' },
@@ -730,7 +736,7 @@ export const posRouter = router({
           totalAmount: true,
         },
       }),
-      ctx.prisma.$primary().payment.findMany({
+      primary.payment.findMany({
         where: {
           status: 'COMPLETED',
           order: { source: 'POS', status: { not: 'CANCELLED' } },
