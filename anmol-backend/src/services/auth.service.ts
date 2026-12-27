@@ -487,7 +487,7 @@ export class AuthService implements OnModuleInit {
 
     try {
       const payload = await this.jwt.verifyAsync<JwtPayload>(token);
-      if (!payload.sub || payload.sub === 'admin') return null;
+      if (!payload.sub) return null;
 
       const record = await this.prisma.$primary().user.findUnique({
         where: { id: payload.sub },

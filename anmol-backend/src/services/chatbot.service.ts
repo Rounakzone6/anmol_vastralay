@@ -30,8 +30,11 @@ const GROQ_FALLBACK_MODELS = [
   'openai/gpt-oss-20b',
 ] as const;
 
-const GEMINI_TIMEOUT_MS = 10_000;
-const GROQ_TIMEOUT_MS = 8_000;
+const GEMINI_TIMEOUT_MS = 6_500;
+const GROQ_TIMEOUT_MS = 4_500;
+const TOTAL_TURN_BUDGET_MS = 18_000;
+const MIN_GEMINI_RETRY_BUDGET_MS = 7_000;
+const MIN_CALL_BUDGET_MS = 1_500;
 
 const SYSTEM_INSTRUCTION = `You are a helpful and polite assistant for 'Anmol Vastralay', a luxury clothing and bridal wear store in Baliwan Sagar, Kuchaikote, Gopalganj, Bihar 841501.
 You MUST ALWAYS reply in clear, professional English (or match the user if they clearly write in Hinglish).
@@ -120,7 +123,11 @@ export class ChatbotService {
 
     const groqApiKey = this.config.get<string>('GROQ_API_KEY')?.trim();
     if (groqApiKey) {
-      this.groq = new Groq({ apiKey: groqApiKey, timeout: GROQ_TIMEOUT_MS });
+      this.groq = new Groq({
+        apiKey: groqApiKey,
+        timeout: GROQ_TIMEOUT_MS,
+        maxRetries: 0,
+      });
     }
   }
 
@@ -154,10 +161,19 @@ export class ChatbotService {
     sender: string | { userId: string | null },
     text: string,
     useTimeout: boolean,
+    deadline: number,
   ): Promise<string> {
     const chat = model.startChat();
-    const requestOptions = () =>
-      useTimeout ? { signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS) } : undefined;
+    const requestOptions = () => {
+      if (!useTimeout) return undefined;
+      const remaining = deadline - Date.now();
+      if (remaining < MIN_CALL_BUDGET_MS) {
+        throw new Error('Chat response budget exhausted before Gemini call');
+      }
+      return {
+        signal: AbortSignal.timeout(Math.min(GEMINI_TIMEOUT_MS, remaining)),
+      };
+    };
     let result = useTimeout
       ? await chat.sendMessage(parts, requestOptions())
       : await chat.sendMessage(parts);
@@ -320,22 +336,35 @@ export class ChatbotService {
     return reply;
   }
 
-  private async runGroqFallback(userText: string): Promise<string | null> {
+  private async runGroqFallback(
+    userText: string,
+    deadline: number,
+  ): Promise<string | null> {
     if (!this.groq || !userText.trim()) return null;
     for (const model of GROQ_FALLBACK_MODELS) {
+      const remaining = deadline - Date.now();
+      if (remaining < MIN_CALL_BUDGET_MS) break;
+      const timeoutMs = Math.min(GROQ_TIMEOUT_MS, remaining);
       try {
-        const completion = await this.groq.chat.completions.create({
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: `${SYSTEM_INSTRUCTION} Live order lookup and catalog tools are temporarily unavailable in this fallback turn; direct users to /orders for order status or /collections to browse items.`,
-            },
-            { role: 'user', content: userText },
-          ],
-          max_tokens: 300,
-          temperature: 0.4,
-        });
+        const completion = await this.groq.chat.completions.create(
+          {
+            model,
+            messages: [
+              {
+                role: 'system',
+                content: `${SYSTEM_INSTRUCTION} Live order lookup and catalog tools are temporarily unavailable in this fallback turn; direct users to /orders for order status or /collections to browse items.`,
+              },
+              { role: 'user', content: userText },
+            ],
+            max_tokens: 300,
+            temperature: 0.4,
+          },
+          {
+            timeout: timeoutMs,
+            maxRetries: 0,
+            signal: AbortSignal.timeout(timeoutMs),
+          },
+        );
         const reply = completion.choices[0]?.message?.content?.trim();
         if (reply) {
           this.logger.log(`Chatbot replied via Groq fallback model: ${model}`);
@@ -356,6 +385,7 @@ export class ChatbotService {
     mediaUrl?: string,
     mimeType?: string,
   ): Promise<string> {
+    const deadline = Date.now() + TOTAL_TURN_BUDGET_MS;
     if (!this.model && !this.groq) {
       this.logger.error('Neither Gemini nor Groq is configured.');
       return 'Sorry, the AI assistant is not configured right now.';
@@ -407,7 +437,18 @@ export class ChatbotService {
           : []),
       ];
 
-      for (const candidate of modelsToTry) {
+      for (const [index, candidate] of modelsToTry.entries()) {
+        const remaining = deadline - Date.now();
+        if (
+          candidate.useTimeout &&
+          (remaining < MIN_CALL_BUDGET_MS ||
+            (index > 0 && !mediaUrl && this.groq && remaining < MIN_GEMINI_RETRY_BUDGET_MS))
+        ) {
+          this.logger.warn(
+            `Skipping Gemini model ${candidate.name} due to low remaining budget (${remaining}ms)`,
+          );
+          break;
+        }
         try {
           return await this.runWithGeminiModel(
             candidate.model,
@@ -415,6 +456,7 @@ export class ChatbotService {
             sender,
             text,
             candidate.useTimeout,
+            deadline,
           );
         } catch (error) {
           this.logger.warn(
@@ -425,7 +467,7 @@ export class ChatbotService {
     }
 
     if (!mediaUrl) {
-      const fallbackReply = await this.runGroqFallback(text);
+      const fallbackReply = await this.runGroqFallback(text, deadline);
       if (fallbackReply) return fallbackReply;
     }
 

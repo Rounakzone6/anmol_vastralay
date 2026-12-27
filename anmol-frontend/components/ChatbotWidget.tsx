@@ -16,7 +16,15 @@ export default function ChatbotWidget() {
     transport: new DefaultChatTransport({
       api: '/api/chat',
     }),
-    onError: () => toast.error('Chat is unavailable. Please try again or contact the store.')
+    onError: (err) => {
+      console.error('[Chatbot]', err);
+      const msg = err?.message || '';
+      if (msg.includes('Too many messages') || msg.includes('500 characters')) {
+        toast.error(msg);
+      } else {
+        toast.error('Chat is unavailable. Please try again or contact the store.');
+      }
+    },
   });
   
   const isLoading = status === 'submitted' || status === 'streaming';
@@ -29,8 +37,13 @@ export default function ChatbotWidget() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input?.trim()) return;
-    sendMessage({ text: input });
+    const trimmed = input.trim();
+    if (!trimmed || isLoading) return;
+    if (trimmed.length > 500) {
+      toast.error('Please keep your message under 500 characters.');
+      return;
+    }
+    sendMessage({ text: trimmed });
     setInput('');
   };
   
@@ -180,6 +193,7 @@ export default function ChatbotWidget() {
                 className="w-full bg-gray-100 border-none rounded-full pl-4 pr-12 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#85142b]/30"
                 value={input}
                 onChange={handleInputChange}
+                maxLength={500}
                 placeholder="Ask about sarees, lehengas, festive wear..."
                 disabled={isLoading}
               />

@@ -14,7 +14,13 @@ export async function POST(req: NextRequest) {
       : forwardedProto && forwardedHost
         ? (forwardedProto === 'https' ? 'https:' : 'http:') + '//' + forwardedHost
         : req.nextUrl.origin;
-  if (req.headers.get('origin') !== origin) return new Response('Origin mismatch', { status: 403 });
+  if (req.headers.get('origin') !== origin) {
+    console.warn('[chat proxy] Origin mismatch', {
+      received: req.headers.get('origin'),
+      expected: origin,
+    });
+    return new Response('Origin mismatch', { status: 403 });
+  }
   const token = req.cookies.get('anmol_shop')?.value;
   const api = process.env.INTERNAL_TRPC_URL || process.env.NEXT_PUBLIC_API_URL;
   const backend = (process.env.NEXT_PUBLIC_BACKEND_URL || api?.replace(/\/trpc\/?$/, '') || 'http://localhost:3001').replace(/\/$/, '');
@@ -39,7 +45,21 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ messages: messages.slice(-1) }),
       signal: AbortSignal.timeout(25000),
     });
-    if (!response.ok) return new Response('Unable to answer right now. Please retry.', { status: response.status });
+    if (!response.ok) {
+      console.error('[chat proxy] Upstream error', { status: response.status });
+      if (response.status === 429) {
+        return new Response('Too many messages sent. Please wait a minute and try again.', { status: 429 });
+      }
+      if (response.status === 400) {
+        const errBody = await response.json().catch(() => null);
+        const msg =
+          typeof errBody?.message === 'string' && errBody.message.length <= 200
+            ? errBody.message
+            : 'Invalid message. Please keep it under 500 characters.';
+        return new Response(msg, { status: 400 });
+      }
+      return new Response('Unable to answer right now. Please retry.', { status: response.status });
+    }
     const { reply } = await response.json();
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('Empty reply');
     const stream = createUIMessageStream({
@@ -51,7 +71,11 @@ export async function POST(req: NextRequest) {
       }
     });
     return createUIMessageStreamResponse({ stream });
-  } catch {
+  } catch (err) {
+    console.error('[chat proxy] Request failed', {
+      name: err instanceof Error ? err.name : 'UnknownError',
+      message: err instanceof Error ? err.message : String(err),
+    });
     return new Response('Chat is temporarily unavailable. Please try again.', { status: 503 });
   }
 }

@@ -14,7 +14,15 @@ export default function ChatbotPage() {
     transport: new DefaultChatTransport({
       api: '/api/chat',
     }),
-    onError: () => toast.error('Chat is unavailable. Please try again or contact the store.')
+    onError: (err) => {
+      console.error('[Chatbot]', err);
+      const msg = err?.message || '';
+      if (msg.includes('Too many messages') || msg.includes('500 characters')) {
+        toast.error(msg);
+      } else {
+        toast.error('Chat is unavailable. Please try again or contact the store.');
+      }
+    },
   });
 
   const isLoading = status === 'submitted' || status === 'streaming';
@@ -25,8 +33,13 @@ export default function ChatbotPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input?.trim()) return;
-    sendMessage({ text: input });
+    const trimmed = input.trim();
+    if (!trimmed || isLoading) return;
+    if (trimmed.length > 500) {
+      toast.error('Please keep your message under 500 characters.');
+      return;
+    }
+    sendMessage({ text: trimmed });
     setInput('');
   };
 
@@ -167,6 +180,7 @@ export default function ChatbotPage() {
                 className="w-full bg-gray-50 border-none rounded-full pl-6 pr-14 py-4 text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#85142b]/20 shadow-inner"
                 value={input}
                 onChange={handleInputChange}
+                maxLength={500}
                 placeholder="Ask me anything..."
                 disabled={isLoading}
               />
