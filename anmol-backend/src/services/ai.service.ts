@@ -17,9 +17,12 @@ export class AiService {
 
   constructor() {
     this.genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-    this.model = this.genAI.getGenerativeModel({
-      model: 'gemini-flash-latest',
-    });
+    this.model = this.genAI.getGenerativeModel(
+      {
+        model: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-lite-latest',
+      },
+      { timeout: 15_000 },
+    );
     this.groq = new Groq({ apiKey: process.env.GROQ_API_KEY || '' });
   }
 

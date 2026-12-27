@@ -35,7 +35,11 @@ export default function ChatbotPage() {
   // Set Welcome Message on mount
   useEffect(() => {
     // Clear any old memory
-    localStorage.removeItem('anmol_chat_memory');
+    try {
+      localStorage.removeItem('anmol_chat_memory');
+    } catch {
+      // Ignore storage access errors in restricted browsers
+    }
 
     if (messages.length === 0) {
       setMessages([{

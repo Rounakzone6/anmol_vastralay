@@ -28,7 +28,7 @@ function parseBackendUrl(raw: string | undefined): string {
 export const config = {
   port: parsePort(process.env.PORT),
   geminiApiKey: required('GEMINI_API_KEY'),
-  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest',
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-lite-latest',
   backendApiUrl: parseBackendUrl(process.env.BACKEND_API_URL),
   internalToken: process.env.AI_SERVICE_INTERNAL_TOKEN?.trim() || '',
   knowledgeBasePath: process.env.KNOWLEDGE_BASE_PATH || './knowledgeBase.json',
