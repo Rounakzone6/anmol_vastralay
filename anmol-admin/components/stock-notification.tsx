@@ -7,21 +7,27 @@ import { useRouter } from 'next/navigation';
 
 export function StockNotification() {
   const router = useRouter();
-  const previousIds = useRef<Set<string>>(new Set());
+  const previousIds = useRef<Set<string> | null>(null);
 
-  // Poll every 15 seconds
+  // Poll every 30 seconds
   const { data: outOfStockVariants } = trpc.product.getOutOfStockVariants.useQuery(undefined, {
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   });
 
   useEffect(() => {
     if (!outOfStockVariants) return;
 
-    const currentIds = new Set(outOfStockVariants.map(v => v.id));
+    const currentIds = new Set(outOfStockVariants.map((v) => v.id));
+
+    // Do not blast a toast for every pre-existing out-of-stock item on initial mount
+    if (previousIds.current === null) {
+      previousIds.current = currentIds;
+      return;
+    }
 
     outOfStockVariants.forEach((variant) => {
-      // If we haven't seen this variant out of stock recently
-      if (!previousIds.current.has(variant.id)) {
+      if (!previousIds.current!.has(variant.id)) {
+        const targetId = (variant.product as { id?: string; slug?: string }).id || variant.productId;
         toast.warning(
           `Product Out of Stock: ${variant.product.name} ${variant.color ? '(' + variant.color + ')' : ''}`,
           {
@@ -29,9 +35,9 @@ export function StockNotification() {
             duration: 10000,
             action: {
               label: 'Manage',
-              onClick: () => router.push(`/products/${variant.product.slug}`),
+              onClick: () => router.push(`/products/${targetId}`),
             },
-          }
+          },
         );
       }
     });

@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ categoryS
   if (!category || !subcategory) return { title: 'Subcategory not found', robots: { index: false, follow: false } };
 
   return pageMetadata({
-    title: subcategory.metaTitle || `${subcategory.name} in ${category.name} | Anmol Vastralay`,
+    title: subcategory.metaTitle || `${subcategory.name} in ${category.name}`,
     description: subcategory.metaDescription || subcategory.description || `Shop the latest ${subcategory.name.toLowerCase()} in ${category.name.toLowerCase()} at Anmol Vastralay.`,
     path: `/collections/${category.slug}/${subcategory.slug}`,
     keywords: [

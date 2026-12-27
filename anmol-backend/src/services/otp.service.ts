@@ -62,7 +62,7 @@ export class OtpService {
 
     // SMTP Fallback
     const host = this.config.get<string>('SMTP_HOST');
-    const port = this.config.get<number>('SMTP_PORT') || 587;
+    const port = Number(this.config.get('SMTP_PORT')) || 587;
     const user = this.config.get<string>('SMTP_USER');
     const pass = this.config.get<string>('SMTP_PASS');
     const smtpFrom = this.config.get<string>('SMTP_FROM_EMAIL') || user || '';
@@ -212,8 +212,11 @@ export class OtpService {
       }
     }
 
-    // 4. In production, if email was not delivered, return false
-    if (process.env.NODE_ENV === 'production') {
+    // 4. Only allow console OTP fallback in explicit local development/test environments
+    if (
+      process.env.NODE_ENV !== 'development' &&
+      process.env.NODE_ENV !== 'test'
+    ) {
       this.logger.error(
         `[ERROR] Failed to send OTP to ${email}. Both Resend and SMTP failed or are unconfigured.`,
       );
@@ -221,6 +224,6 @@ export class OtpService {
     }
 
     this.logger.log(`[DEV/FALLBACK EMAIL OTP] To ${email}: ${code}`);
-    return true; // Succeed in dev/fallback only for local testing
+    return true; // Succeed in dev/test only for local testing
   }
 }

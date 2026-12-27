@@ -22,7 +22,10 @@ export function ThermalReceipt({
 
           <div className="border-t border-b border-dashed border-black py-1 my-1 text-[10px]">
             <div className="flex justify-between">
-              <span>Bill: #{completedReceipt.invoiceNumber}</span>
+              <span>
+                {completedReceipt.status === 'ESTIMATE' ? 'Estimate' : 'Bill'}: #
+                {completedReceipt.invoiceNumber}
+              </span>
               <span>
                 {new Date(completedReceipt.createdAt).toLocaleDateString()}
               </span>
@@ -78,17 +81,26 @@ export function ThermalReceipt({
               <span>NET TOTAL:</span>
               <span>₹{completedReceipt.totalAmount?.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-[9px]">
-              <span>Paid Mode:</span>
-              <span>{completedReceipt.paymentMethod}</span>
-            </div>
-            {completedReceipt.paymentMethod === 'CASH' &&
-              completedReceipt.changeDue > 0 && (
+            {completedReceipt.status === 'ESTIMATE' ? (
+              <div className="flex justify-between text-[9px] font-bold">
+                <span>Status:</span>
+                <span>UNPAID ESTIMATE</span>
+              </div>
+            ) : (
+              <>
                 <div className="flex justify-between text-[9px]">
-                  <span>Change Returned:</span>
-                  <span>₹{completedReceipt.changeDue.toFixed(2)}</span>
+                  <span>Paid Mode:</span>
+                  <span>{completedReceipt.paymentMethod}</span>
                 </div>
-              )}
+                {completedReceipt.paymentMethod === 'CASH' &&
+                  completedReceipt.changeDue > 0 && (
+                    <div className="flex justify-between text-[9px]">
+                      <span>Change Returned:</span>
+                      <span>₹{completedReceipt.changeDue.toFixed(2)}</span>
+                    </div>
+                  )}
+              </>
+            )}
           </div>
 
           <div className="text-center text-[9px] border-t border-dashed border-black pt-2 mt-2">

@@ -46,18 +46,26 @@ export class WebhookController {
         return res.status(400).send('Missing signature');
       }
 
-      // Verify cryptographic signature
+      // Verify cryptographic signature using constant-time comparison
       const expectedSignature = crypto
         .createHmac('sha256', secret)
         .update(req.rawBody)
         .digest('hex');
 
-      if (expectedSignature !== signature) {
+      const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+      const receivedBuf = Buffer.from(signature, 'utf8');
+      if (
+        expectedBuf.length !== receivedBuf.length ||
+        !crypto.timingSafeEqual(expectedBuf, receivedBuf)
+      ) {
         this.logger.error('Invalid webhook signature');
         return res.status(400).send('Invalid signature');
       }
 
       const payload = req.body;
+      if (!payload || typeof payload !== 'object') {
+        return res.status(400).send('Invalid payload');
+      }
       const event = payload.event;
       const entity = payload.payload?.payment?.entity;
       if (event === 'payment.captured' || event === 'order.paid') {
@@ -90,8 +98,14 @@ export class WebhookController {
     try {
       const signingSecret = process.env.RESEND_SIGNING_SECRET;
       if (!signingSecret) {
+        if (process.env.NODE_ENV === 'production') {
+          this.logger.error(
+            'CRITICAL: RESEND_SIGNING_SECRET is not configured in production. Rejecting webhook.',
+          );
+          return res.status(500).json({ error: 'Webhook secret not configured' });
+        }
         this.logger.warn(
-          'RESEND_SIGNING_SECRET is not configured. Webhook skipped.',
+          'RESEND_SIGNING_SECRET is not configured in dev mode. Webhook skipped.',
         );
         return res.status(200).json({ received: true });
       }

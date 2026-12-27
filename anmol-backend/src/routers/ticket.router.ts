@@ -58,6 +58,7 @@ export const ticketRouter = router({
           _count: { select: { messages: true } },
         },
         orderBy: { createdAt: 'desc' },
+        take: 100,
       });
     }),
 
@@ -78,13 +79,13 @@ export const ticketRouter = router({
   replyToTicket: staffProcedure
     .input(
       z.object({
-        ticketId: z.string(),
-        text: z.string(),
+        ticketId: z.string().min(1),
+        text: z.string().max(4000),
         closeTicket: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const ticket = await ctx.prisma.supportTicket.findUnique({
+      const ticket = await ctx.prisma.$primary().supportTicket.findUnique({
         where: { id: input.ticketId },
         include: { user: { select: { phone: true } } },
       });
@@ -92,12 +93,13 @@ export const ticketRouter = router({
       if (!ticket) notFound('Ticket');
 
       // 1. Add message to DB
-      if (input.text.trim())
+      const trimmed = input.text.trim();
+      if (trimmed)
         await ctx.prisma.ticketMessage.create({
           data: {
             ticketId: ticket.id,
             sender: 'HUMAN',
-            text: input.text,
+            text: trimmed,
           },
         });
 
@@ -114,11 +116,17 @@ export const ticketRouter = router({
         });
       }
 
-      // 3. Send via WhatsApp
-      if (input.text.trim() && !ticket.contactEmail && ticket.user?.phone) {
-        await ctx.services.whatsapp.sendMessage(ticket.user.phone, input.text);
+      // 3. Deliver reply via WhatsApp (non-web tickets) and report delivery status
+      let delivered = true;
+      if (trimmed && !ticket.contactEmail && ticket.user?.phone) {
+        delivered = await ctx.services.whatsapp.sendMessage(
+          ticket.user.phone,
+          trimmed,
+        );
+      } else if (trimmed && ticket.contactEmail) {
+        delivered = false; // Web contact replies require manual email dispatch until reply email method is wired
       }
 
-      return { success: true };
+      return { success: true, delivered };
     }),
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useSavedProduct } from '@/lib/wishlist';
 import Link from 'next/link';
@@ -98,11 +98,19 @@ export default function ProductDetailsPage({
     (p) => p.id !== displayProduct?.id
   ).slice(0, 4);
 
+  const initializedVariantProductId = useRef<string | null>(null);
   useEffect(() => {
-    if (displayProduct?.variants?.length) {
-      const chosen = displayProduct.variants.find((v: {stockQty:number}) => v.stockQty > 0) ?? displayProduct.variants[0];
+    if (
+      displayProduct?.id &&
+      displayProduct.id !== initializedVariantProductId.current &&
+      displayProduct?.variants?.length
+    ) {
+      const chosen =
+        displayProduct.variants.find((v: { stockQty: number }) => v.stockQty > 0) ??
+        displayProduct.variants[0];
       setSelectedColor(chosen.color || '');
       setSelectedSize(chosen.size || '');
+      initializedVariantProductId.current = displayProduct.id;
     }
   }, [displayProduct]);
 
@@ -170,11 +178,13 @@ export default function ProductDetailsPage({
 
   const handleColorSelect = (color: string) => {
     setSelectedColor(color);
-    const sizesForColor = variants
-      .filter((v: any) => v.color === color && v.size)
-      .map((v: any) => v.size);
+    const matchingVariants = variants.filter(
+      (v: any) => (v.color || '') === color && v.size,
+    );
+    const sizesForColor = matchingVariants.map((v: any) => v.size);
     if (sizesForColor.length > 0 && !sizesForColor.includes(selectedSize)) {
-      setSelectedSize(sizesForColor[0]);
+      const firstInStock = matchingVariants.find((v: any) => v.stockQty > 0);
+      setSelectedSize((firstInStock || matchingVariants[0]).size);
     } else if (sizesForColor.length === 0) {
       setSelectedSize('');
     }
@@ -209,7 +219,7 @@ export default function ProductDetailsPage({
               <>
                 <ChevronRight size={12} />
                 <Link
-                  href={`/collections?category=${displayProduct.category?.slug || ''}`}
+                  href={`/collections/${encodeURIComponent(displayProduct.category?.slug || '')}`}
                   className="hover:text-[#85142b] transition-colors font-medium"
                 >
                   {displayProduct.category.name}

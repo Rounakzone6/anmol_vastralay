@@ -33,9 +33,11 @@ export function SubcategorySelector({
   });
 
   const deleteSubcategoryMutation = trpc.category.deleteSubcategory.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       utils.category.list.invalidate();
-      setSubcategoryId('');
+      if (subcategoryId === variables.id) {
+        setSubcategoryId('');
+      }
     },
   });
 

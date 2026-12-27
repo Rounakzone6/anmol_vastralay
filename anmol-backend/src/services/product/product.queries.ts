@@ -37,8 +37,17 @@ export class ProductQueries {
     // The prefix index cannot rule out SKU, description, or substring matches.
     // POS and inventory editors must read current stock after checkout.
     const db = isStaff ? this.prisma.$primary() : this.prisma;
-    const cacheKey = `product:list:pub:${JSON.stringify(input || {})}`;
-    const cachedData = isStaff ? null : await safeCacheGet<any>(cacheKey);
+    const isCacheableQuery = !isStaff && (!input?.search || input.search.length <= 64);
+    const cacheKey = `product:list:pub:${JSON.stringify({
+      page: input?.cursor ?? input?.page ?? 1,
+      pageSize: input?.pageSize ?? 20,
+      categoryId: input?.categoryId ?? null,
+      subcategoryId: input?.subcategoryId ?? null,
+      categorySlug: input?.categorySlug ?? null,
+      kind: input?.kind ?? null,
+      search: input?.search?.trim().toLowerCase() ?? null,
+    })}`;
+    const cachedData = isCacheableQuery ? await safeCacheGet<any>(cacheKey) : null;
     if (cachedData) {
       return cachedData;
     }
@@ -102,7 +111,7 @@ export class ProductQueries {
     };
 
     // Cache for 10 minutes
-    if (!isStaff) await safeCacheSet(cacheKey, result, 600);
+    if (isCacheableQuery) await safeCacheSet(cacheKey, result, 600);
 
     return result;
   }
@@ -139,22 +148,24 @@ export class ProductQueries {
     return mapProduct(product);
   }
 
-  async getOutOfStockVariants() {
+  async getOutOfStockVariants(limit = 25) {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
     const variants = await this.prisma.$primary().productVariant.findMany({
-      where: { stockQty: { lte: 0 } },
+      where: { stockQty: { lte: 0 }, product: { isActive: true } },
       include: {
         product: {
-          select: { name: true, slug: true, isActive: true },
+          select: { id: true, name: true, slug: true, isActive: true },
         },
       },
       orderBy: { updatedAt: 'desc' },
+      take: safeLimit,
     });
     return variants;
   }
 
   async getRecommendations(productId: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id: productId },
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isActive: true },
       select: {
         id: true,
         categoryId: true,
@@ -181,7 +192,7 @@ export class ProductQueries {
     const getKeywords = (text: string) =>
       (text || '')
         .toLowerCase()
-        .split(/\\W+/)
+        .split(/\W+/)
         .filter((w) => w.length > 3);
     const sourceKeywords = new Set([
       ...getKeywords(product.name),
@@ -214,7 +225,8 @@ export class ProductQueries {
   }
 
   async searchSuggestions(query: string, limit = 6) {
-    const trimmed = (query || '').trim();
+    const trimmed = (query || '').trim().slice(0, 64);
+    const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
     if (!trimmed || trimmed.length < 2) {
       return {
         products: [],
@@ -225,22 +237,9 @@ export class ProductQueries {
       };
     }
 
-    // 1. Bloom Filter Gate: Verify if this prefix or term exists in catalog
-    if (this.bloomFilter) {
-      const mightMatch = this.bloomFilter.mightMatchQuery(trimmed);
-      if (!mightMatch) {
-        // Guaranteed 0 items in catalog! Save database load completely.
-        return {
-          products: [],
-          categories: [],
-          query: trimmed,
-          bloomFilterVerified: true,
-          shortCircuited: true,
-        };
-      }
-    }
-
-    const cacheKey = `search:suggestions:${trimmed.toLowerCase()}:${limit}`;
+    // Do not short-circuit SQL substring (`contains`) queries with a prefix-only Bloom filter,
+    // since mid-word matches (e.g. "naras" for "Banarasi") would cause false negatives.
+    const cacheKey = `search:suggestions:${trimmed.toLowerCase()}:${safeLimit}`;
     const cached = await safeCacheGet<any>(cacheKey);
     if (cached) return cached;
 
@@ -259,7 +258,7 @@ export class ProductQueries {
             { brand: { contains: trimmed, mode: 'insensitive' as const } },
           ],
         },
-        take: limit,
+        take: safeLimit,
         select: {
           id: true,
           name: true,

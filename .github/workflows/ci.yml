@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   backend-test-and-build:
     name: Backend Test, Concurrency Validation & Build
@@ -113,6 +116,14 @@ jobs:
         working-directory: anmol-frontend
         run: npm ci
 
+      - name: Frontend Lint Check
+        working-directory: anmol-frontend
+        run: npm run lint
+
+      - name: Frontend Unit Tests
+        working-directory: anmol-frontend
+        run: node --test lib/authRedirect.test.cjs lib/checkout.test.cjs app/membership/verification.test.cjs
+
       - name: Frontend Type Check
         working-directory: anmol-frontend
         run: npm run type-check
@@ -146,6 +157,14 @@ jobs:
         working-directory: anmol-admin
         run: npm ci
 
+      - name: Admin Lint Check
+        working-directory: anmol-admin
+        run: npm run lint:check
+
+      - name: Admin Unit Tests
+        working-directory: anmol-admin
+        run: node --test tests/variants.test.mjs
+
       - name: Admin Type Check
         working-directory: anmol-admin
         run: npm run type-check
@@ -155,3 +174,34 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://localhost:3001/trpc
         run: npm run build
+
+  ai-service-and-contracts-check:
+    name: AI Service & Cross-App Contract Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Install AI Service Dependencies
+        working-directory: AI-service
+        run: npm ci
+
+      - name: AI Service Type Check, Tests & Build
+        working-directory: AI-service
+        run: |
+          npm run type-check
+          npm test
+          npm run build
+
+      - name: Install Web Apps for Session Contract Test
+        run: |
+          npm --prefix anmol-admin ci
+          npm --prefix anmol-frontend ci
+
+      - name: Run Root Contract & Register Tests
+        run: node --test scripts/register.test.cjs scripts/session-contract.cjs

@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+import type { Request, Response, NextFunction } from 'express';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -45,6 +47,58 @@ import { IdempotencyService } from '@backend/services/idempotency.service';
 
 import { SearchBloomService } from '@backend/services/search-bloom.service';
 
+function bullBoardAuthMiddleware(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  const configuredPass = process.env.BULL_BOARD_PASSWORD?.trim();
+  const configuredUser = process.env.BULL_BOARD_USER?.trim() || 'admin';
+  const compare = (a: string, b: string) => {
+    const ba = Buffer.from(a);
+    const bb = Buffer.from(b);
+    return ba.length === bb.length && timingSafeEqual(ba, bb);
+  };
+
+  if (!configuredPass) {
+    if (process.env.NODE_ENV === 'production') {
+      res.status(403).end('Bull Board disabled: set BULL_BOARD_PASSWORD');
+      return;
+    }
+    const ip = req.ip || req.socket.remoteAddress || '';
+    const isLoopback =
+      ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+      res.status(403).end('Bull Board restricted to localhost in development');
+      return;
+    }
+    next();
+    return;
+  }
+
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Basic ')) {
+    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+    const sep = decoded.indexOf(':');
+    if (sep >= 0) {
+      const user = decoded.slice(0, sep);
+      const pass = decoded.slice(sep + 1);
+      if (compare(user, configuredUser) && compare(pass, configuredPass)) {
+        next();
+        return;
+      }
+    }
+  } else if (header.startsWith('Bearer ')) {
+    if (compare(header.slice(7), configuredPass)) {
+      next();
+      return;
+    }
+  }
+
+  res.setHeader('WWW-Authenticate', 'Basic realm="Bull Board"');
+  res.status(401).end('Authentication required');
+}
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -68,8 +122,8 @@ import { SearchBloomService } from '@backend/services/search-bloom.service';
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
-        removeOnComplete: true,
-        removeOnFail: false,
+        removeOnComplete: { age: 24 * 3600, count: 1000 },
+        removeOnFail: { age: 7 * 24 * 3600, count: 500 },
       },
     }),
     BullModule.registerQueue({
@@ -78,6 +132,7 @@ import { SearchBloomService } from '@backend/services/search-bloom.service';
     BullBoardModule.forRoot({
       route: '/admin/queues',
       adapter: ExpressAdapter,
+      middleware: bullBoardAuthMiddleware,
     }),
     BullBoardModule.forFeature({
       name: 'notifications',

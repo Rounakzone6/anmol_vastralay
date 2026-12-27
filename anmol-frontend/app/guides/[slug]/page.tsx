@@ -16,7 +16,7 @@ const articles: Record<string, any> = {
       <h2>2. Fabric Choices</h2>
       <p>For beginners, lightweight fabrics like Georgette, Chiffon, or Crepe are recommended as they are easier to pleat and carry compared to stiff Cottons or heavy Kanjeevaram silks.</p>
       <h2>Ready to Shop?</h2>
-      <p>Check out our latest <a href="/collections/sarees">Saree Collection</a> to find the perfect fabric for your next occasion!</p>
+      <p>Check out our latest <a href="/collections/saree">Saree Collection</a> to find the perfect fabric for your next occasion!</p>
     `
   },
   'wedding-wear-lehenga-guide': {
@@ -32,7 +32,7 @@ const articles: Record<string, any> = {
       <h2>2. Fabric Matters</h2>
       <p>Velvet is great for winter weddings, while lightweight net and organza are perfect for summer and destination weddings.</p>
       <h2>Explore Lehengas</h2>
-      <p>Visit our <a href="/collections/lehengas">Lehenga Collection</a> for premium options.</p>
+      <p>Visit our <a href="/collections/lehenga">Lehenga Collection</a> for premium options.</p>
     `
   }
 };

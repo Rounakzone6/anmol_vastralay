@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import Groq from 'groq-sdk';
+import { fetchBoundedRemoteBuffer } from '@backend/utils/safe-url';
+import { sanitizeProductHtml } from '@backend/utils/sanitize-html';
+
+const ALLOWED_IMAGE_HOSTS = [
+  'res.cloudinary.com',
+  'ik.imagekit.io',
+] as const;
 
 @Injectable()
 export class AiService {
@@ -47,19 +54,21 @@ export class AiService {
 
       if (imageUrl && imageUrl.trim()) {
         try {
-          const response = await fetch(imageUrl);
-          if (response.ok) {
-            const arrayBuffer = await response.arrayBuffer();
-            const buffer = Buffer.from(arrayBuffer);
-            const mimeType =
-              response.headers.get('content-type') || 'image/jpeg';
-            imagePart = {
-              inlineData: {
-                data: buffer.toString('base64'),
-                mimeType,
-              },
-            };
-          }
+          const { buffer, mimeType } = await fetchBoundedRemoteBuffer(
+            imageUrl.trim(),
+            {
+              allowedHosts: ALLOWED_IMAGE_HOSTS,
+              allowedMimePrefixes: ['image/'],
+              maxBytes: 5 * 1024 * 1024,
+              timeoutMs: 10_000,
+            },
+          );
+          imagePart = {
+            inlineData: {
+              data: buffer.toString('base64'),
+              mimeType,
+            },
+          };
         } catch (imgErr) {
           console.warn(
             'Failed to fetch image for AI generation, proceeding with text context:',
@@ -133,15 +142,14 @@ export class AiService {
         name: parsed.name || name || '',
         brand: parsed.brand || brand || '',
         shortDescription: parsed.shortDescription || '',
-        description: parsed.description || description || '',
+        description:
+          sanitizeProductHtml(parsed.description || description || '') || '',
         metaTitle,
         metaDescription,
       };
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error generating product details:', error);
-      throw new Error(
-        error.message || 'Failed to generate product details with AI',
-      );
+      throw new Error('Failed to generate product details with AI');
     }
   }
 
@@ -228,9 +236,7 @@ export class AiService {
       'All candidate models failed for category details:',
       lastError,
     );
-    throw new Error(
-      lastError?.message || 'Failed to generate category details with AI',
-    );
+    throw new Error('Failed to generate category details with AI');
   }
 
   async generateDemandForecast(salesData: string) {
@@ -283,7 +289,7 @@ export class AiService {
         - Store Name: Anmol Vastralay
         - Products: Sarees, Kurtis, Suits, Lehengas, and Menswear.
         - Return Policy: 7 days return policy for unused items with original tags.
-        - Shipping: Free shipping on orders over ₹1000. Delivery usually takes 3-5 business days.
+        - Shipping: Active VIP Royal Club members receive free delivery; standard delivery fee is shown at checkout. Delivery usually takes 5-7 business days.
         - Support Hours: 24/7 via this WhatsApp bot. Human agents are available 10 AM to 7 PM.
         
         Customer Message: "${userMessage}"

@@ -126,6 +126,8 @@ export class CategoryService {
         name: input.name,
         slug,
         description: input.description,
+        metaTitle: input.metaTitle,
+        metaDescription: input.metaDescription,
         imageUrl: input.imageUrl,
         createdById: authorId,
         updatedById: authorId,
@@ -166,6 +168,8 @@ export class CategoryService {
         name: input.name,
         slug,
         description: input.description,
+        metaTitle: input.metaTitle,
+        metaDescription: input.metaDescription,
         imageUrl: input.imageUrl,
         isActive: input.isActive,
         updatedById: updaterId,
@@ -257,6 +261,8 @@ export class CategoryService {
         slug,
         categoryId: input.categoryId,
         description: input.description,
+        metaTitle: input.metaTitle,
+        metaDescription: input.metaDescription,
       },
     });
     await this.invalidateCache();
@@ -273,6 +279,8 @@ export class CategoryService {
       data: {
         name: input.name,
         description: input.description,
+        metaTitle: input.metaTitle,
+        metaDescription: input.metaDescription,
         isActive: input.isActive,
       },
     });

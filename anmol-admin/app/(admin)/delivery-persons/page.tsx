@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Button, Card, Input, Label, Select, Badge, Spinner } from '@/components/ui';
 import { formatDate } from '@/lib/format';
@@ -10,7 +11,9 @@ import { Plus, ShieldAlert, Truck, Trash2, Edit } from 'lucide-react';
 export default function DeliveryPersonsPage() {
   const utils = trpc.useUtils();
   const { data: me } = trpc.auth.me.useQuery();
+  const isAdmin = me?.role === 'ADMIN';
   const { data: deliveryPersons, isLoading, error } = trpc.deliveryPerson.getAll.useQuery(undefined, {
+    enabled: isAdmin,
     retry: false,
   });
   
@@ -19,7 +22,9 @@ export default function DeliveryPersonsPage() {
       utils.deliveryPerson.getAll.invalidate();
       setShowForm(false);
       resetForm();
+      toast.success('Delivery partner added');
     },
+    onError: (err) => toast.error(err.message || 'Failed to add delivery partner'),
   });
 
   const update = trpc.deliveryPerson.update.useMutation({
@@ -28,13 +33,22 @@ export default function DeliveryPersonsPage() {
       setShowForm(false);
       setEditingId(null);
       resetForm();
+      toast.success('Delivery partner updated');
     },
+    onError: (err) => toast.error(err.message || 'Failed to update delivery partner'),
   });
 
   const deletePerson = trpc.deliveryPerson.delete.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       utils.deliveryPerson.getAll.invalidate();
+      if (editingId === variables.id) {
+        setEditingId(null);
+        setShowForm(false);
+        resetForm();
+      }
+      toast.success('Delivery partner deleted');
     },
+    onError: (err) => toast.error(err.message || 'Failed to delete delivery partner'),
   });
 
   const [showForm, setShowForm] = useState(false);

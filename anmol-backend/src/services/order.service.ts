@@ -82,7 +82,7 @@ export class OrderService {
     }
 
     // CartService hydrates all variants in one primary read. Guard writes again below.
-    let totalAmount = 0;
+    let subtotalPaise = 0;
     for (const item of cart.items) {
       if (
         !item.product.isActive ||
@@ -95,12 +95,12 @@ export class OrderService {
           message: 'Review availability in your bag for ' + item.product.name,
         });
       }
-      totalAmount += item.product.sellingPrice * item.quantity;
+      subtotalPaise +=
+        Math.round(item.product.sellingPrice * 100) * item.quantity;
     }
-    totalAmount = Math.round(totalAmount * 100) / 100;
 
-    // 2.0 Apply Coupon Discount if provided
-    let discountAmount = 0;
+    // 2.0 Apply Coupon Discount if provided (all calculations in integer paise)
+    let discountPaise = 0;
     let appliedCoupon: string | null = null;
     if (input.couponCode) {
       const coupon = this.validateCoupon(input.couponCode);
@@ -110,13 +110,13 @@ export class OrderService {
           message: `Invalid or expired coupon code: ${input.couponCode}`,
         });
       }
-      const subtotalPaise = Math.round(totalAmount * 100);
-      discountAmount =
-        Math.round((subtotalPaise * coupon.discountPercent) / 100) / 100;
+      discountPaise = Math.round(
+        (subtotalPaise * coupon.discountPercent) / 100,
+      );
       appliedCoupon = coupon.code;
     }
-
-    totalAmount = Math.max(0, totalAmount - discountAmount);
+    const discountAmount = discountPaise / 100;
+    const afterDiscountPaise = Math.max(0, subtotalPaise - discountPaise);
 
     // 2.1 Check customer membership status:
     // Members get Free Delivery (₹0).
@@ -132,19 +132,27 @@ export class OrderService {
       user.membershipExpiresAt > new Date(),
     );
 
-    let deliveryFee = 0;
+    let deliveryFeePaise = 0;
     if (!isMember) {
       const plan = await this.prisma.$primary().membershipPlan.findFirst({
         where: { isActive: true },
         orderBy: { createdAt: 'desc' },
       });
-      deliveryFee = Number(plan?.deliveryCharge ?? 20);
+      deliveryFeePaise = Math.round(Number(plan?.deliveryCharge ?? 20) * 100);
     }
+    const deliveryFee = deliveryFeePaise / 100;
+    const totalPaise = afterDiscountPaise + deliveryFeePaise;
+    const totalAmount = totalPaise / 100;
 
-    totalAmount = Math.round((totalAmount + deliveryFee) * 100) / 100;
+    if (input.paymentMethod === 'RAZORPAY' && totalPaise < 100) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Minimum online payment amount is ₹1.',
+      });
+    }
     if (
       input.expectedAmountPaise !== undefined &&
-      input.expectedAmountPaise !== Math.round(totalAmount * 100)
+      input.expectedAmountPaise !== totalPaise
     ) {
       throw new TRPCError({
         code: 'CONFLICT',
@@ -225,33 +233,48 @@ export class OrderService {
     if (input.paymentMethod === 'RAZORPAY') {
       try {
         const rpOrder = await this.razorpay.orders.create({
-          amount: Math.round(totalAmount * 100), // amount in paise
+          amount: totalPaise, // amount in paise
           currency: 'INR',
           receipt: createdOrder.id,
         });
         razorpayOrderId = rpOrder.id;
-
-        await this.prisma.payment.updateMany({
-          where: { orderId: createdOrder.id, paymentMethod: 'RAZORPAY' },
-          data: {
-            transactionId: razorpayOrderId,
-            gatewayOrderId: razorpayOrderId,
-          },
-        });
       } catch (err: any) {
         this.logger.error(
           `Razorpay order creation failed for order ${createdOrder.id}: ${err?.message || err}`,
         );
-        await this.prisma.order.update({
-          where: { id: createdOrder.id },
-          data: { status: 'CANCELLED', checkoutKey: null },
-        });
+        await this.prisma.$transaction([
+          this.prisma.payment.updateMany({
+            where: { orderId: createdOrder.id, paymentMethod: 'RAZORPAY' },
+            data: { status: 'FAILED' },
+          }),
+          this.prisma.order.update({
+            where: { id: createdOrder.id },
+            data: {
+              status: 'CANCELLED',
+              checkoutKey: null,
+              statusHistory: {
+                create: {
+                  status: 'CANCELLED',
+                  note: 'Payment gateway order initiation failed',
+                },
+              },
+            },
+          }),
+        ]);
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
           message:
             'Unable to initiate payment with payment gateway. Please try again.',
         });
       }
+
+      await this.prisma.payment.updateMany({
+        where: { orderId: createdOrder.id, paymentMethod: 'RAZORPAY' },
+        data: {
+          transactionId: razorpayOrderId,
+          gatewayOrderId: razorpayOrderId,
+        },
+      });
     }
 
     const result = {
@@ -420,33 +443,34 @@ export class OrderService {
       if (current.status === input.status) {
         return { order: current, changed: false };
       }
-      const stages = [
-        'PENDING',
-        'PROCESSING',
-        'SHIPPED',
-        'DELIVERED',
-        'CANCELLED',
-      ];
-      const stage = stages.indexOf(current.status);
-      if (stage < 0 || stages.indexOf(input.status) < stage) {
+      const allowedTransitions: Record<string, string[]> = {
+        PENDING: ['PROCESSING', 'CANCELLED'],
+        PROCESSING: ['SHIPPED', 'DELIVERED', 'CANCELLED'],
+        SHIPPED: ['DELIVERED', 'RETURNED', 'REPLACED'],
+        DELIVERED: ['RETURNED', 'REPLACED'],
+        RETURNED: [],
+        REPLACED: [],
+        CANCELLED: [],
+      };
+      const allowed = allowedTransitions[current.status] ?? [];
+      if (!allowed.includes(input.status)) {
         throw new TRPCError({
           code: 'CONFLICT',
-          message: 'Order status cannot move backwards.',
+          message: `Order cannot move from ${current.status} to ${input.status}.`,
         });
       }
+      const cancelling = input.status === 'CANCELLED';
       if (
-        current.reconciliationNote ||
+        (current.reconciliationNote && !cancelling) ||
         (current.status === 'PENDING' &&
           payments.some((p) => p.paymentMethod === 'RAZORPAY') &&
-          input.status !== 'CANCELLED')
+          !cancelling)
       ) {
         throw new TRPCError({
           code: 'CONFLICT',
           message: 'Online payment or stock reconciliation is pending.',
         });
       }
-
-      const cancelling = input.status === 'CANCELLED';
       const paidOnline = payments.some(
         (p) => p.paymentMethod === 'RAZORPAY' && p.status === 'COMPLETED',
       );

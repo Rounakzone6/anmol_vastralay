@@ -92,8 +92,49 @@ export class CartService {
   }
 
   async addToCart(userId: string, input: z.infer<typeof AddToCartSchema>) {
+    const product = await this.prisma.$primary().product.findFirst({
+      where: { id: input.productId, isActive: true },
+      select: {
+        id: true,
+        variants: { select: { id: true } },
+      },
+    });
+    if (!product) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Product is unavailable',
+      });
+    }
+    if (
+      input.variantId &&
+      !product.variants.some((v) => v.id === input.variantId)
+    ) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Selected variant is unavailable',
+      });
+    }
+
     const cartKey = this.getCartKey(userId);
     const field = `${input.productId}::${input.variantId || ''}`;
+    const [exists, currentLen, currentQtyRaw] = await Promise.all([
+      redis.hexists(cartKey, field),
+      redis.hlen(cartKey),
+      redis.hget(cartKey, field),
+    ]);
+    if (!exists && currentLen >= 50) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Your bag cannot hold more than 50 distinct items.',
+      });
+    }
+    const nextQty = (parseInt(currentQtyRaw || '0', 10) || 0) + input.quantity;
+    if (nextQty > 99) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Maximum 99 units allowed per item.',
+      });
+    }
 
     await redis.hincrby(cartKey, field, input.quantity);
     await redis.expire(cartKey, 30 * 86400);
@@ -117,6 +158,14 @@ export class CartService {
       await redis.zadd('carts:updated_at', Date.now(), userId);
       await redis.srem('carts:reminded', userId);
       return { deleted: true };
+    }
+
+    const exists = await redis.hexists(cartKey, input.cartItemId);
+    if (!exists) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Cart item not found',
+      });
     }
 
     await redis.hset(cartKey, input.cartItemId, input.quantity);

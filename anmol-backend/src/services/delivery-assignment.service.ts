@@ -113,7 +113,13 @@ export class DeliveryAssignmentService implements OnModuleInit {
 
             return tx.order.findUnique({
               where: { id: orderId },
-              include: { user: true, payments: true },
+              include: {
+                user: { select: { name: true, phone: true } },
+                payments: {
+                  orderBy: { createdAt: 'desc' },
+                  select: { paymentMethod: true, status: true },
+                },
+              },
             });
           });
 
@@ -200,13 +206,22 @@ export class DeliveryAssignmentService implements OnModuleInit {
       this.logger.error(
         `🚨 ALERT: All 5 delivery dispatch attempts failed for Order ${orderId}. Marking for manual dispatcher assignment.`,
       );
-      await this.prisma.orderStatusHistory.create({
-        data: {
-          orderId,
-          status: 'PROCESSING',
-          note: 'ACTION REQUIRED: All automated driver dispatch retries exhausted (5/5). Order flagged for manual assignment.',
-        },
-      });
+      await this.prisma.$transaction([
+        this.prisma.order.update({
+          where: { id: orderId },
+          data: {
+            reconciliationNote:
+              'Automated driver dispatch retries exhausted (5/5). Manual assignment required.',
+          },
+        }),
+        this.prisma.orderStatusHistory.create({
+          data: {
+            orderId,
+            status: 'PROCESSING',
+            note: 'ACTION REQUIRED: All automated driver dispatch retries exhausted (5/5). Order flagged for manual assignment.',
+          },
+        }),
+      ]);
     } catch (err: any) {
       this.logger.error(
         `Failed to record exhausted retry status for order ${orderId}: ${err.message}`,
@@ -225,19 +240,31 @@ export class DeliveryAssignmentService implements OnModuleInit {
       `Received lifecycle event for order ${payload.orderId}. Releasing driver if assigned.`,
     );
     try {
-      const order = await this.prisma.order.findUnique({
+      const order = await this.prisma.$primary().order.findUnique({
         where: { id: payload.orderId },
         select: { deliveryPersonId: true },
       });
 
       if (order && order.deliveryPersonId) {
-        await this.prisma.deliveryPerson.update({
-          where: { id: order.deliveryPersonId },
-          data: { status: 'AVAILABLE' },
+        const remainingActive = await this.prisma.$primary().order.count({
+          where: {
+            deliveryPersonId: order.deliveryPersonId,
+            id: { not: payload.orderId },
+            status: { in: ['PROCESSING', 'SHIPPED'] },
+          },
         });
-        this.logger.log(
-          `✅ Released delivery person ${order.deliveryPersonId} back to AVAILABLE`,
-        );
+        if (remainingActive === 0) {
+          // Never overwrite an admin-set OFF_DUTY status
+          const released = await this.prisma.$primary().deliveryPerson.updateMany({
+            where: { id: order.deliveryPersonId, status: 'BUSY' },
+            data: { status: 'AVAILABLE' },
+          });
+          if (released.count > 0) {
+            this.logger.log(
+              `✅ Released delivery person ${order.deliveryPersonId} back to AVAILABLE`,
+            );
+          }
+        }
       }
     } catch (error) {
       this.logger.error(

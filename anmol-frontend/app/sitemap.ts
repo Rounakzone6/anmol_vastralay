@@ -7,20 +7,32 @@ const STATIC_ROUTES = [
   '/collections',
   '/contact',
   '/faq',
+  '/guides',
+  '/locations/gopalganj',
+  '/membership',
   '/privacy',
   '/terms',
   '/shipping',
 ];
 
+function getTrpcBaseUrl(): string | null {
+  const raw = process.env.INTERNAL_TRPC_URL || process.env.NEXT_PUBLIC_API_URL;
+  return raw ? raw.replace(/\/$/, '') : null;
+}
+
 export async function generateSitemaps() {
   let total = 0;
   try {
-    const api = process.env.NEXT_PUBLIC_API_URL;
+    const api = getTrpcBaseUrl();
     if (api) {
       const res = await fetch(
         `${api}/product.getSitemapProducts?input=${encodeURIComponent(
-          JSON.stringify({ json: { page: 1, pageSize: 1 } }),
+          JSON.stringify({ page: 1, pageSize: 1 }),
         )}`,
+        {
+          next: { revalidate: 3600 },
+          signal: AbortSignal.timeout(10000),
+        },
       );
       if (res.ok) {
         const data = await res.json();
@@ -47,12 +59,16 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
   if (id === 0 || id === undefined) {
     const categoryRoutes: MetadataRoute.Sitemap = [];
     try {
-      const api = process.env.NEXT_PUBLIC_API_URL;
+      const api = getTrpcBaseUrl();
       if (api) {
         const res = await fetch(
           `${api}/category.list?input=${encodeURIComponent(
-            JSON.stringify({ json: { includeInactive: false } }),
+            JSON.stringify({ includeInactive: false }),
           )}`,
+          {
+            next: { revalidate: 3600 },
+            signal: AbortSignal.timeout(10000),
+          },
         );
         if (res.ok) {
           const data = await res.json();
@@ -98,12 +114,16 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
   const pageSize = 500;
   let productRoutes: MetadataRoute.Sitemap = [];
   try {
-    const api = process.env.NEXT_PUBLIC_API_URL;
+    const api = getTrpcBaseUrl();
     if (api) {
       const res = await fetch(
         `${api}/product.getSitemapProducts?input=${encodeURIComponent(
-          JSON.stringify({ json: { page, pageSize } }),
+          JSON.stringify({ page, pageSize }),
         )}`,
+        {
+          next: { revalidate: 3600 },
+          signal: AbortSignal.timeout(10000),
+        },
       );
       if (res.ok) {
         const data = await res.json();

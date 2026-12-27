@@ -106,7 +106,7 @@ export function OrderSummary({
       {/* Coupon Section */}
       <div className="px-6 py-3 border-t border-gray-100 bg-gray-50/30">
         <label className="text-xs font-semibold text-gray-700 flex items-center gap-1.5 mb-2">
-          <Tag className="w-3.5 h-3.5 text-[#85142b]" /> Have a Promo Code? (Try COMEBACK15)
+          <Tag className="w-3.5 h-3.5 text-[#85142b]" /> Have a Promo Code?
         </label>
         {appliedCoupon ? (
           <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-sm text-emerald-800">
@@ -132,7 +132,7 @@ export function OrderSummary({
               type="text"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-              placeholder="e.g. COMEBACK15"
+              placeholder="Enter promo code"
               className="flex-1 uppercase text-sm px-3 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#85142b]/20 focus:border-[#85142b]"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {

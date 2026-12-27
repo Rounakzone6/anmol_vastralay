@@ -119,7 +119,7 @@ export class MembershipService {
     const rpOrder = await this.razorpay.orders.create({
       amount: amountInPaise,
       currency: 'INR',
-      receipt: `mb_${userId.slice(-6)}_${Date.now().toString().slice(-6)}`,
+      receipt: `mb_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
       notes: {
         type: 'MEMBERSHIP',
         userId,
@@ -300,7 +300,7 @@ export class MembershipService {
    * Admin: Update membership plan & delivery charge dynamically
    */
   async adminUpdatePlan(input: z.infer<typeof UpdateMembershipPlanSchema>) {
-    let plan = await this.prisma.membershipPlan.findFirst({
+    let plan = await this.prisma.$primary().membershipPlan.findFirst({
       orderBy: { createdAt: 'desc' },
     });
 
@@ -351,8 +351,9 @@ export class MembershipService {
    * Admin: Get all members
    */
   async adminGetMembers() {
-    const members = await this.prisma.userMembership.findMany({
+    const members = await this.prisma.$primary().userMembership.findMany({
       orderBy: { createdAt: 'desc' },
+      take: 200,
       include: {
         user: {
           select: {
@@ -370,6 +371,7 @@ export class MembershipService {
       },
     });
 
+    const now = new Date();
     return members.map((m) => ({
       id: m.id,
       userId: m.userId,
@@ -379,7 +381,8 @@ export class MembershipService {
       planName: m.plan?.name || 'VIP Club',
       amount: Number(m.amount),
       transactionId: m.transactionId,
-      status: m.status,
+      status:
+        m.status === 'ACTIVE' && m.endDate < now ? 'EXPIRED' : m.status,
       startDate: m.startDate,
       endDate: m.endDate,
       createdAt: m.createdAt,

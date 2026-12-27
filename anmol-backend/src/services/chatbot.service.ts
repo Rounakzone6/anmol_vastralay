@@ -6,6 +6,12 @@ import {
   SchemaType,
   GenerativeModel,
 } from '@google/generative-ai';
+import { fetchBoundedRemoteBuffer } from '@backend/utils/safe-url';
+
+const ALLOWED_WHATSAPP_MEDIA_HOSTS = [
+  'api.twilio.com',
+  'media.twiliocdn.com',
+] as const;
 
 interface LocalFunctionCall {
   name: string;
@@ -118,16 +124,18 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
       }
 
       if (mediaUrl && mimeType) {
-        const response = await fetch(mediaUrl, {
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!response.ok) throw new Error('WhatsApp media unavailable');
-        const arrayBuffer = await response.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
+        const { buffer, mimeType: safeMimeType } =
+          await fetchBoundedRemoteBuffer(mediaUrl, {
+            allowedHosts: ALLOWED_WHATSAPP_MEDIA_HOSTS,
+            allowedMimePrefixes: ['image/', 'audio/'],
+            maxBytes: 5 * 1024 * 1024,
+            timeoutMs: 10_000,
+          });
+        const base64 = buffer.toString('base64');
         parts.push({
           inlineData: {
             data: base64,
-            mimeType: mimeType,
+            mimeType: safeMimeType,
           },
         });
       }
@@ -188,10 +196,12 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
               pageSize: 3,
             });
             functionResponse = {
-              products: products.items.map((p) => ({
-                name: p.name,
-                price: p.sellingPrice,
-              })),
+              products: products.items.map(
+                (p: { name: string; sellingPrice: number }) => ({
+                  name: p.name,
+                  price: p.sellingPrice,
+                }),
+              ),
             };
           } catch (e: unknown) {
             this.logger.debug(e);
@@ -210,22 +220,50 @@ Keep your answers concise and friendly, suitable for WhatsApp. Do not use excess
           try {
             const userId = await customerId();
             if (userId) {
-              const ticket = await this.prisma.supportTicket.create({
-                data: {
-                  userId,
-                  subject: String(call.args.subject),
-                  status: 'OPEN',
-                  messages: {
-                    create: [
-                      {
-                        sender: 'AI',
-                        text: `Escalated reason: ${call.args.subject}`,
-                      },
-                      { sender: 'CUSTOMER', text }, // Add the last user message for context
-                    ],
+              const safeSubject = String(call.args.subject || 'Support Request')
+                .trim()
+                .slice(0, 120);
+              const safeText = (text || '[Media attachment]').slice(0, 2000);
+              const existingTicket = await this.prisma
+                .$primary()
+                .supportTicket.findFirst({
+                  where: {
+                    userId,
+                    status: { in: ['OPEN', 'IN_PROGRESS'] },
                   },
-                },
-              });
+                  select: { id: true },
+                });
+              const ticket = existingTicket
+                ? await this.prisma.$primary().supportTicket.update({
+                    where: { id: existingTicket.id },
+                    data: {
+                      messages: {
+                        create: {
+                          sender: 'CUSTOMER',
+                          text: safeText,
+                        },
+                      },
+                    },
+                  })
+                : await this.prisma.$primary().supportTicket.create({
+                    data: {
+                      userId,
+                      subject: safeSubject,
+                      status: 'OPEN',
+                      messages: {
+                        create: [
+                          {
+                            sender: 'AI',
+                            text: `Escalated reason: ${safeSubject}`,
+                          },
+                          {
+                            sender: 'CUSTOMER',
+                            text: safeText,
+                          },
+                        ],
+                      },
+                    },
+                  });
               functionResponse = {
                 success: true,
                 ticketId: ticket.id,

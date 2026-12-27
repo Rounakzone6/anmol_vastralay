@@ -1,20 +1,36 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { toast } from 'sonner';
 import { Package, ChevronRight, MapPin, Download } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/useAuth';
+import { sanitizeHref } from '@/lib/sanitizeHtml';
 import RoyalParcelLoader from '@/components/loaders/RoyalParcelLoader';
 
 export default function OrdersPage() {
   const { isAuthenticated, isHydrated } = useAuth();
-  
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
+  const [readyInvoices, setReadyInvoices] = useState<Record<string, string>>({});
+
   const { data: orders, isLoading, isError, refetch } = trpc.order.getOrderHistory.useQuery(undefined, {
     enabled: isAuthenticated,
   });
   const generateInvoice = trpc.order.generateInvoice.useMutation({
-    onSuccess: ({ invoiceUrl }) => window.open(invoiceUrl, '_blank', 'noopener,noreferrer'),
+    onMutate: ({ orderId }) => setGeneratingId(orderId),
+    onSuccess: ({ invoiceUrl }, { orderId }) => {
+      const safe = sanitizeHref(invoiceUrl, '');
+      if (safe) {
+        setReadyInvoices((prev) => ({ ...prev, [orderId]: safe }));
+        toast.success('Invoice ready — click "Download invoice" to open.');
+      } else {
+        toast.error('Invoice URL is invalid.');
+      }
+    },
+    onError: (err) => toast.error(err.message || 'Could not generate invoice'),
+    onSettled: () => setGeneratingId(null),
   });
 
   if (!isHydrated) {
@@ -25,7 +41,7 @@ export default function OrdersPage() {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
         <h2 className="text-2xl font-bold text-gray-900">Please log in to view your orders</h2>
-        <Link href="/login" className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
+        <Link href="/login?redirect=/orders" className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
           Go to Login
         </Link>
       </div>
@@ -91,15 +107,36 @@ export default function OrdersPage() {
               </dl>
               
               <div className="mt-4 flex items-center justify-end sm:mt-0">
-                <button
-                  type="button"
-                  onClick={() => generateInvoice.mutate({ orderId: order.id })}
-                  disabled={generateInvoice.isPending}
-                  className="mr-4 inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-[#85142b] disabled:opacity-50"
-                >
-                  <Download className="h-4 w-4" />
-                  {order.invoiceUrl ? 'Invoice' : 'Generate invoice'}
-                </button>
+                {(() => {
+                  const safeInvoice = sanitizeHref(
+                    readyInvoices[order.id] || order.invoiceUrl,
+                    '',
+                  );
+                  if (safeInvoice) {
+                    return (
+                      <a
+                        href={safeInvoice}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mr-4 inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-[#85142b]"
+                      >
+                        <Download className="h-4 w-4" />
+                        Download invoice
+                      </a>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => generateInvoice.mutate({ orderId: order.id })}
+                      disabled={generatingId === order.id}
+                      className="mr-4 inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-[#85142b] disabled:opacity-50"
+                    >
+                      <Download className="h-4 w-4" />
+                      {generatingId === order.id ? 'Generating...' : 'Generate invoice'}
+                    </button>
+                  );
+                })()}
                 <Link
                   href={`/orders/${order.id}`}
                   className="flex items-center text-sm font-medium text-[#85142b] hover:text-[#6c1023]"

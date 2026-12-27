@@ -66,6 +66,7 @@ function ChangePasswordSection() {
           <div className="relative">
             <input
               type={showCurrent ? 'text' : 'password'}
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required
@@ -81,6 +82,7 @@ function ChangePasswordSection() {
           <div className="relative">
             <input
               type={showNew ? 'text' : 'password'}
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required
@@ -96,6 +98,7 @@ function ChangePasswordSection() {
           <label className="block text-xs font-medium text-gray-500 mb-1.5">Confirm New Password</label>
           <input
             type="password"
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required

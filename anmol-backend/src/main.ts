@@ -22,12 +22,53 @@ import { AiService } from './services/ai.service';
 import { MembershipService } from './services/membership.service';
 import { HealthService } from './services/health.service';
 import { MetricsService } from './services/metrics.service';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { createAppRouter } from './routers';
 
 const logger = new Logger('Bootstrap');
 const backendurl = process.env.BACKEND_URL || 'http://localhost:3001';
+
+function safeTimingEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function sanitizeCorrelationId(raw: unknown): string {
+  if (typeof raw === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(raw)) {
+    return raw;
+  }
+  return randomUUID();
+}
+
+const KNOWN_METRIC_ROUTES = new Set([
+  '/',
+  '/health',
+  '/health/live',
+  '/health/ready',
+  '/chat/message',
+  '/whatsapp/webhook',
+  '/api/webhooks/razorpay',
+  '/api/webhooks/resend',
+]);
+
+function normalizeMetricRoute(rawPath: string): string {
+  if (rawPath.startsWith('/trpc')) return '/trpc';
+  if (rawPath.startsWith('/admin')) return '/admin';
+  if (KNOWN_METRIC_ROUTES.has(rawPath)) return rawPath;
+  return 'other';
+}
+
+function formatDatabaseHost(url: string | undefined): string {
+  if (!url) return 'not configured';
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'configured (unparseable)';
+  }
+}
 
 function getBearerToken(req: Request): string | undefined {
   const header = req.headers.authorization;
@@ -92,9 +133,9 @@ async function bootstrap() {
 
   // 1. Correlation ID Middleware (Distributed Tracing across client/proxy/backend)
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const incomingId = (req.headers['x-correlation-id'] ||
-      req.headers['x-request-id']) as string | undefined;
-    const correlationId = incomingId || randomUUID();
+    const incomingId =
+      req.headers['x-correlation-id'] || req.headers['x-request-id'];
+    const correlationId = sanitizeCorrelationId(incomingId);
     (req as any).correlationId = correlationId;
     res.setHeader('x-correlation-id', correlationId);
     res.setHeader('x-request-id', correlationId);
@@ -116,12 +157,7 @@ async function bootstrap() {
       const diff = process.hrtime(start);
       const durationInSeconds = diff[0] + diff[1] / 1e9;
 
-      let route = req.baseUrl || req.path || 'unknown';
-      if (route.startsWith('/trpc')) {
-        route = '/trpc';
-      } else if (route.startsWith('/admin')) {
-        route = '/admin';
-      }
+      const route = normalizeMetricRoute(req.baseUrl || req.path || '');
 
       const statusCode = res.statusCode.toString();
       metricsService.httpRequestsTotal.inc({
@@ -158,28 +194,30 @@ async function bootstrap() {
 
   app.enableCors({
     origin: (origin, callback) => {
+      const isProd = process.env.NODE_ENV === 'production';
+      const extraOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
       const allowedOrigins = [
-        'http://localhost:3000',
-        'http://localhost:3001',
-        'http://localhost:3002',
+        ...(!isProd
+          ? [
+              'http://localhost:3000',
+              'http://localhost:3001',
+              'http://localhost:3002',
+            ]
+          : []),
         'https://anmolvastralay.vercel.app',
         'https://admin-anmolvastralay.vercel.app',
         process.env.FRONTEND_URL,
         process.env.ADMIN_URL,
+        ...extraOrigins,
       ].filter(Boolean);
 
-      const isVercelPreview =
-        origin &&
-        /^https:\/\/(anmolvastralay|admin-anmolvastralay)(-[a-zA-Z0-9-]+)?\.vercel\.app$/.test(
-          origin,
-        );
-
-      if (!origin || allowedOrigins.includes(origin) || isVercelPreview) {
+      if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
       } else {
-        callback(
-          new Error(`CORS policy blocked access from origin: ${origin}`),
-        );
+        callback(null, false);
       }
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -190,6 +228,8 @@ async function bootstrap() {
       'Accept',
       'Authorization',
       'x-trpc-source',
+      'x-correlation-id',
+      'x-request-id',
     ],
     credentials: true,
     maxAge: 86400, // Cache preflight requests for 24 hours
@@ -203,7 +243,7 @@ async function bootstrap() {
       createContext: async ({ req }) => {
         const token = getBearerToken(req);
         const user = await auth.getUserFromToken(token);
-        return { prisma, cloudinary, auth, user, services };
+        return { prisma, cloudinary, auth, user, req, services };
       },
     }),
   );
@@ -211,14 +251,28 @@ async function bootstrap() {
   const http = app.getHttpAdapter().getInstance();
 
   // Observability: Prometheus Metrics Scraping Endpoint
-  http.get('/metrics', async (_req, res) => {
+  http.get('/metrics', async (req: Request, res: Response) => {
+    const metricsToken = process.env.METRICS_TOKEN?.trim();
+    if (metricsToken) {
+      const provided = getBearerToken(req) || '';
+      if (!safeTimingEqual(provided, metricsToken)) {
+        res.status(401).end('Unauthorized');
+        return;
+      }
+    } else if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.METRICS_PUBLIC !== 'true'
+    ) {
+      res.status(403).end('Metrics endpoint requires METRICS_TOKEN');
+      return;
+    }
+
     try {
       res.set('Content-Type', metricsService.getContentType());
       res.end(await metricsService.getMetrics());
-    } catch (err: any) {
-      res
-        .status(500)
-        .end(err?.message || 'Failed to collect Prometheus metrics');
+    } catch (err) {
+      logger.error('Failed to collect Prometheus metrics', err);
+      res.status(500).end('Failed to collect Prometheus metrics');
     }
   });
 
@@ -276,7 +330,7 @@ async function bootstrap() {
   logger.log(`✓ Readiness Probe: ${backendurl}/health/ready`);
   logger.log(`✓ Environment: ${process.env.NODE_ENV || 'development'}`);
   logger.log(
-    `✓ Database: ${process.env.DATABASE_URL?.split('@')[1] || 'not configured'}`,
+    `✓ Database: ${formatDatabaseHost(process.env.DATABASE_URL)}`,
   );
 }
 

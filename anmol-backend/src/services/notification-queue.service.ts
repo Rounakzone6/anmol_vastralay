@@ -10,7 +10,10 @@ export class NotificationQueueService {
     await this.notificationQueue.add('order-email', data, {
       priority: 1,
       jobId: 'email-' + data.orderId,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
       removeOnComplete: { age: 604800 },
+      removeOnFail: { age: 7 * 86400, count: 500 },
     });
   }
 
@@ -23,11 +26,13 @@ export class NotificationQueueService {
     await this.notificationQueue.add('order-whatsapp', data, {
       priority: 2,
       jobId: 'whatsapp-' + data.orderId,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
       removeOnComplete: { age: 604800 },
+      removeOnFail: { age: 7 * 86400, count: 500 },
     });
   }
 
-  // Future queues like bulk-emails can go here
   async enqueueMarketingMessage(data: {
     phone: string;
     message: string;
@@ -36,12 +41,21 @@ export class NotificationQueueService {
     await this.notificationQueue.add('marketing-message', data, {
       priority: 3, // Low priority
       delay: data.delayMs || 0, // Delay message to avoid spam bans
+      attempts: 2,
+      backoff: { type: 'exponential', delay: 10000 },
+      removeOnComplete: { age: 86400, count: 1000 },
+      removeOnFail: { age: 7 * 86400, count: 500 },
     });
   }
 
   async enqueueAbandonedCartWhatsApp(data: { userId: string; phone: string }) {
     await this.notificationQueue.add('abandoned-cart-whatsapp', data, {
       priority: 2,
+      jobId: `abandoned-${data.userId}-${new Date().toISOString().slice(0, 10)}`,
+      attempts: 2,
+      backoff: { type: 'exponential', delay: 10000 },
+      removeOnComplete: { age: 86400 },
+      removeOnFail: { age: 7 * 86400, count: 500 },
     });
   }
 
@@ -53,6 +67,7 @@ export class NotificationQueueService {
       attempts: 5,
       backoff: { type: 'exponential', delay: 10000 },
       removeOnComplete: true,
+      removeOnFail: { age: 7 * 86400, count: 500 },
     });
   }
 }

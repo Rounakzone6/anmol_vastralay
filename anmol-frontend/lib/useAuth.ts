@@ -22,8 +22,12 @@ export function useAuth() {
   const utils = trpc.useUtils();
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
-    localStorage.removeItem('anmol_token');
-    localStorage.removeItem('anmol-auth-storage');
+    try {
+      localStorage.removeItem('anmol_token');
+      localStorage.removeItem('anmol-auth-storage');
+    } catch {
+      // Ignore storage access errors in restricted browser contexts
+    }
     setHydrated(true);
   }, []);
   const me = trpc.auth.me.useQuery(undefined, { enabled: hydrated, retry: false, staleTime: 60000, refetchOnMount: false });

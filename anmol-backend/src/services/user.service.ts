@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
 import { AuthService } from '@backend/services/auth.service';
-import { notFound } from '@backend/config/trpc.config';
+import { badRequest, notFound } from '@backend/config/trpc.config';
 import { z } from 'zod';
 import { CreateUserSchema } from '@backend/models/user.model';
 import { NotificationQueueService } from '@backend/services/notification-queue.service';
@@ -44,7 +44,13 @@ export class UserService {
           select: { orders: true },
         },
         orders: {
-          where: { status: { notIn: ['CANCELLED', 'RETURNED'] } },
+          where: {
+            status: { notIn: ['CANCELLED', 'RETURNED', 'REPLACED'] },
+            OR: [
+              { status: { not: 'PENDING' } },
+              { payments: { some: { status: 'COMPLETED' } } },
+            ],
+          },
           select: { totalAmount: true, createdAt: true },
         },
       },
@@ -52,11 +58,12 @@ export class UserService {
     });
 
     return customers.map((c) => {
-      // Calculate Lifetime Value (LTV)
-      const ltv = c.orders.reduce(
-        (sum, order) => sum + Number(order.totalAmount),
+      // Calculate Lifetime Value (LTV) in integer paise to avoid float drift
+      const ltvPaise = c.orders.reduce(
+        (sum, order) => sum + Math.round(Number(order.totalAmount) * 100),
         0,
       );
+      const ltv = ltvPaise / 100;
 
       // Determine Segment
       let segment = 'NEW';
@@ -82,22 +89,29 @@ export class UserService {
 
   async createUser(input: z.infer<typeof CreateUserSchema>) {
     const hashedPassword = await this.auth.hashPassword(input.password);
-    return this.prisma.user.create({
-      data: {
-        email: input.email,
-        name: input.name,
-        password: hashedPassword,
-        role: input.role ?? 'STAFF',
-      },
-      select: {
-        id: true,
-        email: true,
-        phone: true,
-        name: true,
-        role: true,
-        createdAt: true,
-      },
-    });
+    try {
+      return await this.prisma.user.create({
+        data: {
+          email: input.email.trim().toLowerCase(),
+          name: input.name.trim(),
+          password: hashedPassword,
+          role: input.role ?? 'STAFF',
+        },
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          name: true,
+          role: true,
+          createdAt: true,
+        },
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        badRequest('A user with this email already exists');
+      }
+      throw err;
+    }
   }
 
   async getUserById(id: string) {
@@ -187,8 +201,15 @@ export class UserService {
         ? customers
         : customers.filter((c) => c.segment === input.segment);
 
-    // Filter out customers without phones
-    const validCustomers = targetCustomers.filter((c) => !!c.phone);
+    // Deduplicate phone numbers so the same number does not receive duplicate broadcasts
+    const seenPhones = new Set<string>();
+    const validCustomers = targetCustomers.filter((c) => {
+      if (!c.phone) return false;
+      const digits = c.phone.replace(/\D/g, '').slice(-10);
+      if (!digits || seenPhones.has(digits)) return false;
+      seenPhones.add(digits);
+      return true;
+    });
 
     if (validCustomers.length === 0) {
       return {

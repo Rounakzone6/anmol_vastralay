@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
+  BadRequestException,
   ServiceUnavailableException,
   OnModuleInit,
 } from '@nestjs/common';
@@ -7,6 +9,10 @@ import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary } from 'cloudinary';
 import ImageKit from 'imagekit';
 import { createImageKitInstance } from '@backend/config/imagekit.config';
+
+const ALLOWED_IMAGE_DATA_URI =
+  /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 @Injectable()
 export class CloudinaryService implements OnModuleInit {
@@ -43,11 +49,26 @@ export class CloudinaryService implements OnModuleInit {
     }
   }
 
+  private validateRasterImageDataUri(dataUri: string): void {
+    const match = ALLOWED_IMAGE_DATA_URI.exec(dataUri.trim());
+    if (!match) {
+      throw new BadRequestException(
+        'Only base64 JPEG, PNG, or WebP images are allowed.',
+      );
+    }
+    const base64Body = match[2].replace(/\s+/g, '');
+    const approxBytes = Math.floor((base64Body.length * 3) / 4);
+    if (approxBytes === 0 || approxBytes > MAX_UPLOAD_BYTES) {
+      throw new BadRequestException('Image must be 5 MB or smaller.');
+    }
+  }
+
   async uploadImage(
     dataUri: string,
     folder = 'anmol/products',
   ): Promise<{ url: string; publicId: string }> {
     this.assertConfigured();
+    this.validateRasterImageDataUri(dataUri);
 
     // Randomly select between ImageKit and Cloudinary to balance the load
     // if both are configured.
@@ -62,7 +83,7 @@ export class CloudinaryService implements OnModuleInit {
       try {
         const result = await this.imagekit!.upload({
           file: dataUri,
-          fileName: `img_${Date.now()}`,
+          fileName: `img_${Date.now()}_${randomUUID().slice(0, 8)}`,
           folder: folder,
         });
         // Prefix with 'ik:' to identify ImageKit uploads for deletion
@@ -88,7 +109,7 @@ export class CloudinaryService implements OnModuleInit {
           );
           const result = await this.imagekit!.upload({
             file: dataUri,
-            fileName: `img_${Date.now()}`,
+            fileName: `img_${Date.now()}_${randomUUID().slice(0, 8)}`,
             folder: folder,
           });
           return { url: result.url, publicId: `ik:${result.fileId}` };

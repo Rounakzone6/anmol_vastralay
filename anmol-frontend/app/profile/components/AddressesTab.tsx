@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { LocateFixed, MapPin, Plus, Star, X } from 'lucide-react';
 import { calculateDistance } from '@/lib/location';
@@ -13,11 +14,19 @@ export function AddressesTab() {
   const addresses = addressesQuery.data || [];
 
   const deleteMutation = trpc.customer.deleteAddress.useMutation({
-    onSuccess: () => addressesQuery.refetch(),
+    onSuccess: () => {
+      addressesQuery.refetch();
+      toast.success('Address deleted');
+    },
+    onError: (err) => toast.error(err.message || 'Failed to delete address'),
   });
 
   const setDefaultMutation = trpc.customer.setDefaultAddress.useMutation({
-    onSuccess: () => addressesQuery.refetch(),
+    onSuccess: () => {
+      addressesQuery.refetch();
+      toast.success('Default address updated');
+    },
+    onError: (err) => toast.error(err.message || 'Failed to update default address'),
   });
 
   return (
@@ -35,6 +44,7 @@ export function AddressesTab() {
       {/* Address Form */}
       {(showForm || editingId) && (
         <AddressForm
+          key={editingId ?? 'new'}
           editId={editingId}
           onClose={() => { setShowForm(false); setEditingId(null); }}
           onSaved={() => { setShowForm(false); setEditingId(null); addressesQuery.refetch(); }}
@@ -146,8 +156,20 @@ function AddressForm({ editId, onClose, onSaved }: { editId: string | null; onCl
     }
   }, [editId, addressesQuery.data]);
 
-  const addMutation = trpc.customer.addAddress.useMutation({ onSuccess: onSaved });
-  const updateMutation = trpc.customer.updateAddress.useMutation({ onSuccess: onSaved });
+  const addMutation = trpc.customer.addAddress.useMutation({
+    onSuccess: () => {
+      toast.success('Address added');
+      onSaved();
+    },
+    onError: (err) => toast.error(err.message || 'Failed to add address'),
+  });
+  const updateMutation = trpc.customer.updateAddress.useMutation({
+    onSuccess: () => {
+      toast.success('Address updated');
+      onSaved();
+    },
+    onError: (err) => toast.error(err.message || 'Failed to update address'),
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

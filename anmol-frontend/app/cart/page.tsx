@@ -42,7 +42,7 @@ export default function CartPage() {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
         <h2 className="text-2xl font-bold text-gray-900">Sign in to see your bag</h2>
-        <Link href="/login" className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
+        <Link href="/login?redirect=/cart" className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
           Sign in
         </Link>
       </div>

@@ -22,7 +22,20 @@ export class InvoiceService {
       };
     }
 
-    const invoiceNumber = `INV-${new Date(order.createdAt).getFullYear()}-${order.id.slice(-8).toUpperCase()}`;
+    if (
+      userId &&
+      !['PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status)
+    ) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'Invoices are available after the order is confirmed.',
+      });
+    }
+
+    // Preserve any existing invoice number (e.g., POS sequential INV-POS-... bills)
+    const invoiceNumber =
+      order.invoiceNumber ||
+      `INV-${new Date(order.createdAt).getFullYear()}-${order.id.slice(-8).toUpperCase()}`;
     const pdf = await this.createPdf(order, invoiceNumber);
     const uploaded = await this.cloudinary.uploadPdf(
       pdf,
@@ -35,7 +48,7 @@ export class InvoiceService {
         invoiceNumber,
         invoiceUrl: uploaded.url,
         invoicePublicId: uploaded.publicId,
-        invoiceCreatedAt: new Date(),
+        invoiceCreatedAt: order.invoiceCreatedAt || new Date(),
       },
     });
     return { invoiceNumber, invoiceUrl: uploaded.url };
@@ -51,7 +64,7 @@ export class InvoiceService {
   }
 
   private async getOrder(orderId: string, userId?: string) {
-    const order = await this.prisma.order.findUnique({
+    const order = await this.prisma.$primary().order.findUnique({
       where: { id: orderId },
       include: {
         user: { select: { name: true, email: true, phone: true } },
@@ -61,7 +74,7 @@ export class InvoiceService {
             variant: { select: { color: true, size: true } },
           },
         },
-        payments: true,
+        payments: { orderBy: { createdAt: 'desc' } },
       },
     });
     if (!order || (userId && order.userId !== userId)) {

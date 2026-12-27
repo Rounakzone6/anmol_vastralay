@@ -3,6 +3,7 @@ import { Badge, Spinner } from '@/components/ui';
 import { formatCurrency } from '@/lib/format';
 import { CheckCircle2, Clock, CreditCard, Copy } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 
 type RecentPaymentsListProps = {
   payments: PaymentRow[] | undefined;
@@ -68,8 +69,13 @@ export function RecentPaymentsList({ payments, onlinePayments }: RecentPaymentsL
                         <button
                           type="button"
                           onClick={() => {
-                            if (payment.transactionId) void navigator.clipboard.writeText(payment.transactionId);
-                            alert(`Copied Razorpay ID: ${payment.transactionId}`);
+                            if (!payment.transactionId) return;
+                            navigator.clipboard
+                              .writeText(payment.transactionId)
+                              .then(() =>
+                                toast.success(`Copied ID: ${payment.transactionId}`),
+                              )
+                              .catch(() => toast.error('Could not copy ID'));
                           }}
                           title="Copy Transaction ID for Razorpay Case/Support"
                           className="p-1 text-slate-400 hover:text-violet-600 rounded hover:bg-slate-100 transition-colors opacity-70 group-hover/id:opacity-100"

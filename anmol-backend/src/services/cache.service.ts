@@ -111,19 +111,33 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
    * Delete all keys matching a glob pattern using non-blocking SCAN
    */
   async delPattern(pattern: string): Promise<void> {
+    if (!this.active) return;
     try {
-      if (!this.active) return;
-      const stream = this.client.scanStream({
-        match: pattern,
-        count: 100,
-      });
+      await new Promise<void>((resolve, reject) => {
+        const stream = this.client.scanStream({
+          match: pattern,
+          count: 100,
+        });
+        const pendingDeletes: Promise<unknown>[] = [];
 
-      stream.on('data', async (keys: string[]) => {
-        if (keys.length > 0) {
-          const pipeline = this.client.pipeline();
-          keys.forEach((k) => pipeline.del(k));
-          await pipeline.exec();
-        }
+        stream.on('data', (keys: string[]) => {
+          if (keys.length > 0) {
+            const pipeline = this.client.pipeline();
+            keys.forEach((k) => pipeline.del(k));
+            pendingDeletes.push(
+              pipeline.exec().catch((err: unknown) => {
+                this.logger.debug(
+                  `Cache pipeline delete failed for "${pattern}": ${err instanceof Error ? err.message : String(err)}`,
+                );
+              }),
+            );
+          }
+        });
+
+        stream.on('error', (err) => reject(err));
+        stream.on('end', () => {
+          Promise.all(pendingDeletes).then(() => resolve(), reject);
+        });
       });
     } catch (err: any) {
       this.logger.debug(

@@ -28,6 +28,8 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
   private reconnectDelay = 5000;
   private webVersion?: WAVersion;
   private refreshVersionAt = 0;
+  private seenMessageIds = new Set<string>();
+  private credsSaveChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -49,7 +51,7 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
       // Closing the transport preserves the DB-backed auth state across
       // deploys/restarts. An explicit admin logout is the only operation that
       // should invalidate the WhatsApp session.
-      this.sock.ws.close();
+      this.sock.ws?.close();
       this.sock = null;
       this.isReady = false;
     }
@@ -81,6 +83,18 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
       if (!isLatest) this.logger.warn('Using fallback WhatsApp Web version');
     }
     if (this.isShuttingDown) return;
+
+    if (this.sock) {
+      try {
+        this.sock.ev.removeAllListeners('connection.update');
+        this.sock.ev.removeAllListeners('creds.update');
+        this.sock.ev.removeAllListeners('messages.upsert');
+        this.sock.ws?.close();
+      } catch {
+        // Ignore stale socket teardown errors
+      }
+      this.sock = null;
+    }
 
     this.sock = makeWASocket({
       version: this.webVersion,
@@ -126,18 +140,31 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
       }
     });
 
-    this.sock.ev.on('creds.update', saveCreds);
+    this.sock.ev.on('creds.update', () => {
+      this.credsSaveChain = this.credsSaveChain
+        .then(() => saveCreds())
+        .catch((err) => this.logger.error('Failed to persist WhatsApp creds', err));
+    });
 
     this.sock.ev.on('messages.upsert', async (m) => {
       if (m.type === 'notify') {
         for (const msg of m.messages) {
           if (!msg.key.fromMe && msg.message) {
-            const text =
+            const msgId = msg.key.id;
+            if (msgId) {
+              if (this.seenMessageIds.has(msgId)) continue;
+              this.seenMessageIds.add(msgId);
+              if (this.seenMessageIds.size > 500) {
+                const oldest = this.seenMessageIds.values().next().value;
+                if (oldest) this.seenMessageIds.delete(oldest);
+              }
+            }
+            const rawText =
               msg.message.conversation || msg.message.extendedTextMessage?.text;
-            if (text) {
+            if (rawText) {
               void this.handleIncomingMessage(
                 msg.key.remoteJid,
-                text,
+                rawText.trim().slice(0, 1000),
                 msg.key.remoteJidAlt,
               );
             }
@@ -163,9 +190,9 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
         : null;
 
       if (user) {
-        // Check if user has an OPEN ticket
-        const openTicket = await this.prisma.supportTicket.findFirst({
-          where: { userId: user.id, status: 'OPEN' },
+        // Check if user has an OPEN or IN_PROGRESS ticket
+        const openTicket = await this.prisma.$primary().supportTicket.findFirst({
+          where: { userId: user.id, status: { in: ['OPEN', 'IN_PROGRESS'] } },
         });
 
         if (openTicket) {
@@ -216,10 +243,15 @@ export class WhatsappWebService implements OnModuleInit, OnModuleDestroy {
     if (this.isShuttingDown) return;
 
     this.clearReconnectTimer();
-    await this.prisma.whatsappSession.deleteMany();
-    this.logger.warn(`${reason}; cleared WhatsApp sessions from database.`);
-    this.isExplicitLogout = false;
-    this.scheduleReconnect(2000);
+    try {
+      await this.prisma.whatsappSession.deleteMany();
+      this.logger.warn(`${reason}; cleared WhatsApp sessions from database.`);
+    } catch (err) {
+      this.logger.error('Failed to clear WhatsApp sessions from DB', err);
+    } finally {
+      this.isExplicitLogout = false;
+      this.scheduleReconnect(2000);
+    }
   }
 
   getStatus() {

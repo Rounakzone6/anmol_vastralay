@@ -26,10 +26,21 @@ export class PrismaService
   constructor() {
     const primaryUrl = process.env.DATABASE_URL;
     const useSsl = process.env.DATABASE_SSL === 'true';
+    const sslConfig = useSsl
+      ? {
+          ssl: {
+            rejectUnauthorized:
+              process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+            ...(process.env.DATABASE_SSL_CA
+              ? { ca: process.env.DATABASE_SSL_CA.replace(/\\n/g, '\n') }
+              : {}),
+          },
+        }
+      : {};
 
     const primaryPool = new Pool({
       connectionString: primaryUrl,
-      ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+      ...sslConfig,
     });
 
     const primaryAdapter = new PrismaPg(primaryPool);
@@ -49,21 +60,19 @@ export class PrismaService
       );
     }
 
-    // If no external replicas are configured, split reads and writes on the same database server
-    // by creating a dedicated read connection pool. This prevents heavy write locks/transactions
-    // from starving read queries (product browsing, categories, etc.)
-    if (replicaUrls.length === 0 && primaryUrl) {
-      replicaUrls.push(primaryUrl);
-    }
-
-    const uniqueReplicaUrls = Array.from(new Set(replicaUrls.filter(Boolean)));
+    // Avoid creating a duplicate pool to the same URL unless explicitly configured.
+    const uniqueReplicaUrls = Array.from(
+      new Set(
+        replicaUrls.filter((u) => Boolean(u) && u !== primaryUrl),
+      ),
+    );
 
     if (uniqueReplicaUrls.length > 0) {
       const replicaClients: PrismaClient[] = [];
       for (const replicaUrl of uniqueReplicaUrls) {
         const replicaPool = new Pool({
           connectionString: replicaUrl,
-          ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+          ...sslConfig,
         });
         this.replicaPools.push(replicaPool);
         const replicaAdapter = new PrismaPg(replicaPool);

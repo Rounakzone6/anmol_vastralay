@@ -99,7 +99,7 @@ export default function SearchAutocomplete({
   const goToCategory = (categorySlug: string) => {
     setIsOpen(false);
     if (onNavigate) onNavigate();
-    router.push(`/collections?category=${encodeURIComponent(categorySlug)}`);
+    router.push(`/collections/${encodeURIComponent(categorySlug)}`);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

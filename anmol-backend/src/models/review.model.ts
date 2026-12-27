@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 export const AddReviewSchema = z.object({
-  productId: z.string(),
-  rating: z.number().min(1).max(5),
-  title: z.string().optional(),
-  comment: z.string().optional(),
+  productId: z.string().min(1),
+  rating: z.number().int().min(1).max(5),
+  title: z.string().trim().max(150).optional(),
+  comment: z.string().trim().max(2000).optional(),
 });
 
 export const ListReviewsSchema = z.object({
-  productId: z.string(),
-  limit: z.number().optional().default(10),
+  productId: z.string().min(1),
+  limit: z.number().int().min(1).max(100).optional().default(10),
   cursor: z.string().optional(),
 });
 

@@ -8,6 +8,7 @@ import { MessageSquare, CheckCircle, Clock, Send, User } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function SupportPage() {
+  const utils = trpc.useUtils();
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
 
@@ -21,9 +22,15 @@ export default function SupportPage() {
   );
 
   const replyMutation = trpc.ticket.replyToTicket.useMutation({
-    onSuccess: () => {
+    onSuccess: (res, variables) => {
       setReplyText('');
       refetch();
+      void utils.ticket.getTicketDetails.invalidate({
+        ticketId: variables.ticketId,
+      });
+      if (res && 'delivered' in res && res.delivered === false) {
+        toast.warning('Reply saved, but message delivery failed or requires manual email.');
+      }
     },
     onError: (err) => toast.error(err.message),
   });

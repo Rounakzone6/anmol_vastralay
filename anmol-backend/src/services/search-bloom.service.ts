@@ -1,9 +1,14 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
 import { BloomFilter } from '@backend/utils/bloom-filter';
 
 @Injectable()
-export class SearchBloomService implements OnModuleInit {
+export class SearchBloomService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SearchBloomService.name);
   private filter: BloomFilter;
   private isReady: boolean = false;
@@ -22,6 +27,13 @@ export class SearchBloomService implements OnModuleInit {
         err.stack,
       );
     });
+  }
+
+  onModuleDestroy() {
+    if (this.rebuildTimeout) {
+      clearTimeout(this.rebuildTimeout);
+      this.rebuildTimeout = null;
+    }
   }
 
   /**

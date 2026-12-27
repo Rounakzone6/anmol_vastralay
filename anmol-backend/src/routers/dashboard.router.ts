@@ -41,8 +41,8 @@ export const dashboardRouter = router({
 
       // Fetch out of stock variants
       const outOfStock = await prisma.productVariant.findMany({
-        where: { stockQty: { lte: 0 } },
-        include: { product: { select: { name: true, slug: true } } },
+        where: { stockQty: { lte: 0 }, product: { isActive: true } },
+        include: { product: { select: { id: true, name: true, slug: true } } },
         take: 20,
       });
 
@@ -74,9 +74,16 @@ export const dashboardRouter = router({
         take: 50,
       });
 
-      // Fetch new users
+      // Fetch new users (explicit select so password hashes are never loaded)
       const newUsers = await prisma.user.findMany({
         where: dateCondition ? { createdAt: dateCondition } : undefined,
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          createdAt: true,
+        },
         orderBy: { createdAt: 'desc' },
         take: 50,
       });
@@ -94,7 +101,7 @@ export const dashboardRouter = router({
           title: 'Out of Stock Alert',
           message: `${item.product.name} ${item.color ? '(' + item.color + ')' : ''} is out of stock.`,
           date: item.updatedAt,
-          link: `/products/${item.product.slug}`,
+          link: `/products/${item.product.id}`,
         })),
         ...lowStockCategories.map((category) => ({
           id: `cat-stock-${category.id}`,
@@ -108,7 +115,7 @@ export const dashboardRouter = router({
           id: `order-${order.id}`,
           type: 'ORDER',
           title: 'New Order Received',
-          message: `Order #${order.id.slice(-6)} placed by ${order.user.name || order.user.phone} for ₹${order.totalAmount.toString()}.`,
+          message: `Order #${order.id.slice(-6)} placed by ${order.user.name || order.user.phone || 'Customer'} for ₹${order.totalAmount.toString()}.`,
           date: order.createdAt,
           link: `/orders?highlight=${order.id}`,
         })),
@@ -151,6 +158,7 @@ export const dashboardRouter = router({
       SELECT c.name, SUM(v."stockQty")::float8 AS stock
       FROM "Category" c JOIN "Product" p ON p."categoryId" = c.id
       JOIN "ProductVariant" v ON v."productId" = p.id
+      WHERE p."isActive" = true
       GROUP BY c.id, c.name HAVING SUM(v."stockQty") > 0
       ORDER BY stock DESC, c.name`;
   }),
@@ -179,7 +187,15 @@ export const dashboardRouter = router({
       const cachedForecast = await redis.get(cacheKey);
 
       if (cachedForecast) {
-        return cachedForecast;
+        try {
+          const parsed: unknown = JSON.parse(cachedForecast);
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+        } catch {
+          // Corrupted cache entry (e.g., previously unserialized "[object Object]")
+        }
+        await redis.del(cacheKey).catch(() => {});
       }
 
       const prisma = ctx.prisma;
@@ -247,15 +263,15 @@ export const dashboardRouter = router({
         JSON.stringify(formattedData, null, 2),
       );
 
-      // Cache the result for 24 hours
-      await redis.set(cacheKey, aiForecast, 'EX', 86400);
+      // Cache the result for 24 hours as JSON
+      await redis.set(cacheKey, JSON.stringify(aiForecast), 'EX', 86400);
 
       return aiForecast;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error generating demand forecast:', error);
       throw new TRPCError({
         code: 'INTERNAL_SERVER_ERROR',
-        message: error.message || 'Failed to generate demand forecast',
+        message: 'Failed to generate demand forecast',
       });
     }
   }),

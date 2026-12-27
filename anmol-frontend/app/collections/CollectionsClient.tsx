@@ -22,6 +22,12 @@ export default function CollectionsClient({
 
   const [filterOpen, setFilterOpen] = useState(false);
 
+  // Sync search state if parent navigates to a new ?q= without remounting
+  useEffect(() => {
+    setSearchTerm(initialSearchTerm);
+    setDebouncedSearch(initialSearchTerm);
+  }, [initialSearchTerm]);
+
   // Debounce search input
   useEffect(() => {
     const handler = setTimeout(() => setDebouncedSearch(searchTerm), 500);
@@ -137,7 +143,7 @@ export default function CollectionsClient({
             </div>
 
             {/* Row 2: Category pills (always visible on desktop, toggle on mobile) */}
-            <div className={`mt-3 flex flex-col gap-2 ${filterOpen || true ? 'block' : 'hidden'} sm:block`}>
+            <div className={`mt-3 ${filterOpen ? 'flex flex-col gap-2' : 'hidden'} sm:block`}>
               {/* Category pills */}
               <div
                 className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto pb-1 sm:pb-0"

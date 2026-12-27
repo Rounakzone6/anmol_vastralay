@@ -69,7 +69,7 @@ export default function GlobalError({
               href="mailto:anmolvastralayofficial@gmail.com"
               className="text-[#85142b] underline hover:opacity-80"
             >
-              support@anmolvastralay.com
+              anmolvastralayofficial@gmail.com
             </a>
           </div>
         </div>

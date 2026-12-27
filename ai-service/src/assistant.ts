@@ -26,9 +26,12 @@ This chat is read-only. Never claim that you placed, modified, cancelled or refu
 
 const google = createGoogleGenerativeAI({ apiKey: config.geminiApiKey });
 
+let cachedKnowledgeBase: string | null = null;
 async function loadKnowledgeBase(): Promise<string> {
+  if (cachedKnowledgeBase !== null) return cachedKnowledgeBase;
   try {
-    return await fs.readFile(config.knowledgeBasePath, 'utf8');
+    cachedKnowledgeBase = await fs.readFile(config.knowledgeBasePath, 'utf8');
+    return cachedKnowledgeBase;
   } catch (error) {
     console.error('Unable to load knowledge base:', error);
     return '';
@@ -69,9 +72,13 @@ export function toModelMessages(messages: unknown): ModelMessage[] {
   if (modelMessages.at(-1)?.role !== 'user') {
     throw new Error('The conversation must end with a user message');
   }
-  // Omit the UI's welcome message before the first user turn.
+  // Omit the UI's welcome message before the first user turn and bound history length.
   const firstUserIndex = modelMessages.findIndex((message) => message.role === 'user');
-  return modelMessages.slice(firstUserIndex);
+  const sliced = modelMessages.slice(firstUserIndex);
+  if (sliced.length > 20) {
+    return sliced.slice(-20);
+  }
+  return sliced;
 }
 
 export async function createChatResponse(
@@ -90,8 +97,8 @@ export async function createChatResponse(
       searchProducts: tool({
         description: 'Search live store products by name, color, material, or category.',
         inputSchema: z.object({
-          search: z.string().min(1),
-          categorySlug: z.string().optional(),
+          search: z.string().trim().min(1).max(100),
+          categorySlug: z.string().trim().max(100).optional(),
         }),
         execute: async ({ search, categorySlug }) => {
           try {
@@ -107,7 +114,7 @@ export async function createChatResponse(
       }),
       getOrderDetails: tool({
         description: 'Get an authenticated user order by its exact order ID.',
-        inputSchema: z.object({ orderId: z.string().min(1) }),
+        inputSchema: z.object({ orderId: z.string().trim().min(1).max(100) }),
         execute: async ({ orderId }) => {
           if (!token) {
             return { error: 'Please sign in before checking order details.' };

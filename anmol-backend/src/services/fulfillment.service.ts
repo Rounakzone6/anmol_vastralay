@@ -7,6 +7,7 @@ import { CartService } from './cart.service';
 @Injectable()
 export class FulfillmentService {
   private readonly logger = new Logger(FulfillmentService.name);
+  private isRetrying = false;
   constructor(
     private readonly prisma: PrismaService,
     private readonly queue: NotificationQueueService,
@@ -16,13 +17,19 @@ export class FulfillmentService {
   // The order flag is committed with stock. Queue outages must not reverse a sale.
   @Cron('*/30 * * * * *')
   async retryPending() {
-    const pending = await this.prisma.$primary().order.findMany({
-      where: { fulfillmentPending: true },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-      take: 50,
-    });
-    for (const order of pending) await this.publish(order.id);
+    if (this.isRetrying) return;
+    this.isRetrying = true;
+    try {
+      const pending = await this.prisma.$primary().order.findMany({
+        where: { fulfillmentPending: true },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+        take: 50,
+      });
+      await Promise.allSettled(pending.map((order) => this.publish(order.id)));
+    } finally {
+      this.isRetrying = false;
+    }
   }
 
   async publish(orderId: string) {
@@ -48,8 +55,10 @@ export class FulfillmentService {
         where: { id: orderId, fulfillmentPending: true },
         data: { fulfillmentPending: false },
       });
-    } catch {
-      this.logger.warn('Fulfillment pending for order ' + orderId);
+    } catch (err) {
+      this.logger.warn(
+        `Fulfillment pending for order ${orderId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }

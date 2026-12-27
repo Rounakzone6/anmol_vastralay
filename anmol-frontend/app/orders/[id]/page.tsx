@@ -1,24 +1,36 @@
 'use client';
 
-import { use, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { toast } from 'sonner';
 import { ArrowLeft, Check, ChevronDown, Download, MapPin, PackageCheck, Receipt, Truck } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/useAuth';
+import { sanitizeHref } from '@/lib/sanitizeHtml';
 import RoyalParcelLoader from '@/components/loaders/RoyalParcelLoader';
 import DiyaButtonLoader from '@/components/loaders/DiyaButtonLoader';
 
 export default function OrderDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { isAuthenticated, isHydrated } = useAuth();
+  const [generatedInvoiceUrl, setGeneratedInvoiceUrl] = useState<string | null>(null);
   
   const { data: order, isLoading, error } = trpc.order.getOrderDetails.useQuery(
     { orderId: id },
     { enabled: isAuthenticated && !!id }
   );
   const generateInvoice = trpc.order.generateInvoice.useMutation({
-    onSuccess: ({ invoiceUrl }) => window.open(invoiceUrl, '_blank', 'noopener,noreferrer'),
+    onSuccess: ({ invoiceUrl }) => {
+      const safe = sanitizeHref(invoiceUrl, '');
+      if (safe) {
+        setGeneratedInvoiceUrl(safe);
+        toast.success('Invoice ready — click "Download invoice" to open.');
+      } else {
+        toast.error('Invoice URL is invalid.');
+      }
+    },
+    onError: (err) => toast.error(err.message || 'Could not generate invoice'),
   });
 
   if (!isHydrated) {
@@ -29,7 +41,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
         <h2 className="text-2xl font-bold text-gray-900">Please log in</h2>
-        <Link href="/login" className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
+        <Link href={`/login?redirect=/orders/${encodeURIComponent(id)}`} className="mt-4 rounded-md bg-[#85142b] px-6 py-2 text-white hover:bg-[#6c1023]">
           Go to Login
         </Link>
       </div>
@@ -77,21 +89,42 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
         </div>
         <div className="mt-4 lg:mt-0">
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => generateInvoice.mutate({ orderId: order.id })}
-              disabled={generateInvoice.isPending}
-              className="inline-flex items-center gap-2 rounded-md border border-[#85142b] px-4 py-2 text-sm font-semibold text-[#85142b] transition hover:bg-[#fff6f7] disabled:cursor-wait disabled:opacity-60"
-            >
-              {generateInvoice.isPending ? (
-                <DiyaButtonLoader text="Generating..." textColor="text-[#85142b]" />
-              ) : (
-                <>
-                  <Download className="h-4 w-4" />
-                  {order.invoiceUrl ? 'Download invoice' : 'Generate invoice'}
-                </>
-              )}
-            </button>
+            {(() => {
+              const safeInvoice = sanitizeHref(
+                generatedInvoiceUrl || order.invoiceUrl,
+                '',
+              );
+              if (safeInvoice) {
+                return (
+                  <a
+                    href={safeInvoice}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-md border border-[#85142b] px-4 py-2 text-sm font-semibold text-[#85142b] transition hover:bg-[#fff6f7]"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download invoice
+                  </a>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => generateInvoice.mutate({ orderId: order.id })}
+                  disabled={generateInvoice.isPending}
+                  className="inline-flex items-center gap-2 rounded-md border border-[#85142b] px-4 py-2 text-sm font-semibold text-[#85142b] transition hover:bg-[#fff6f7] disabled:cursor-wait disabled:opacity-60"
+                >
+                  {generateInvoice.isPending ? (
+                    <DiyaButtonLoader text="Generating..." textColor="text-[#85142b]" />
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      Generate invoice
+                    </>
+                  )}
+                </button>
+              );
+            })()}
             <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium capitalize
             ${order.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' : ''}
             ${order.status === 'PROCESSING' ? 'bg-blue-100 text-blue-800' : ''}
@@ -230,7 +263,11 @@ function DeliveryTracker({
   statusHistory: Array<{ id: string; status: string; note: string | null; createdAt: Date | string }>;
 }) {
   const [selectedStatus, setSelectedStatus] = useState(status);
+  useEffect(() => {
+    setSelectedStatus(status);
+  }, [status]);
   const cancelled = status === 'CANCELLED';
+  const delivered = status === 'DELIVERED';
   const currentIndex = DELIVERY_STEPS.findIndex((step) => step.status === status);
   const selectedStep = DELIVERY_STEPS.find((step) => step.status === selectedStatus) || DELIVERY_STEPS[0];
   const selectedHistory = [...statusHistory].reverse().find((entry) => entry.status === selectedStatus);
@@ -246,7 +283,11 @@ function DeliveryTracker({
               <Truck className="mr-2 h-5 w-5 text-[#85142b]" /> Track your delivery
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              {cancelled ? 'This order has been cancelled.' : `Estimated delivery by ${estimatedDate.toLocaleDateString()}`}
+              {cancelled
+                ? 'This order has been cancelled.'
+                : delivered
+                  ? 'This order has been delivered.'
+                  : `Estimated delivery by ${estimatedDate.toLocaleDateString()}`}
             </p>
           </div>
           {!cancelled && <span className="rounded-full bg-[#85142b]/10 px-3 py-1 text-xs font-semibold text-[#85142b]">Live order status</span>}

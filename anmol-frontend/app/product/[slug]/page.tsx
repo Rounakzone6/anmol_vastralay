@@ -57,7 +57,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       : Number(product.netPrice);
   const color = product.variants?.map(v => v.color).filter(Boolean)[0];
   const size = product.variants?.map(v => v.size).filter(Boolean)[0];
-  const inStock = product.variants ? product.variants.some(v => v.stockQty > 0) : true;
+  const inStock =
+    !product.variants || product.variants.length === 0
+      ? true
+      : product.variants.some((v) => v.stockQty > 0);
   
   const productJsonLd: any = {
     '@context': 'https://schema.org',
@@ -90,7 +93,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         '@type': 'OfferShippingDetails',
         shippingRate: {
           '@type': 'MonetaryAmount',
-          value: price > 999 ? 0 : 50,
+          value: 20,
           currency: 'INR'
         },
         shippingDestination: {
@@ -100,7 +103,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         deliveryTime: {
           '@type': 'ShippingDeliveryTime',
           handlingTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 2, unitCode: 'd' },
-          transitTime: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 7, unitCode: 'd' }
+          transitTime: { '@type': 'QuantitativeValue', minValue: 5, maxValue: 7, unitCode: 'd' }
         }
       }
     },
@@ -132,8 +135,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   let reviewStats: any = null;
   let suggestedProducts: any[] = [];
   try {
-    reviewStats = await fetchPublicTrpc('review.stats', { productId: product.id });
-    suggestedProducts = (await fetchPublicTrpc<any[]>('product.getRecommendations', { id: product.id })) || [];
+    const [statsResult, recResult] = await Promise.all([
+      fetchPublicTrpc('review.stats', { productId: product.id }),
+      fetchPublicTrpc<any[]>('product.getRecommendations', { id: product.id }),
+    ]);
+    reviewStats = statsResult;
+    suggestedProducts = recResult || [];
   } catch (e) {
     console.error('Failed to fetch initial stats or related products', e);
   }

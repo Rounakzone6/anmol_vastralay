@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ArrowRight, Pause, Play } from 'lucide-react
 import Image from 'next/image';
 import Link from 'next/link';
 import { trpc } from '@/lib/trpc';
+import { sanitizeHref } from '@/lib/sanitizeHtml';
 
 const FALLBACK_BANNERS = [{
   id: 'occasion', title: 'The festive edit',
@@ -49,7 +50,7 @@ export default function HeroSlider({ initialBanners = [] }: { initialBanners?: a
         <p className="text-xs uppercase tracking-[.16em] text-[#efd4a3]">Anmol Vastralay · Gopalganj</p>
         <h1 className="mt-5 font-serif text-[clamp(2.3rem,4.2vw,5rem)] leading-[1.02] text-balance">{banner.title}</h1>
         {banner.subtitle && <p className="mt-5 max-w-md leading-7 text-[#f4dedf]">{banner.subtitle}</p>}
-        <Link href={banner.linkUrl || '/collections'} className="mt-7 flex w-fit items-center gap-4 rounded-md bg-[#fff9ef] px-5 py-3.5 font-semibold text-[#62132a] hover:bg-white">
+        <Link href={sanitizeHref(banner.linkUrl, '/collections')} className="mt-7 flex w-fit items-center gap-4 rounded-md bg-[#fff9ef] px-5 py-3.5 font-semibold text-[#62132a] hover:bg-white">
           {banner.buttonText || 'Explore collection'} <ArrowRight size={18}/>
         </Link>
         {banners.length > 1 && <div className="mt-7 flex items-center gap-2">

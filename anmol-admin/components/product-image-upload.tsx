@@ -38,6 +38,19 @@ export function ProductImageUpload({
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
   const [isSectionDragOver, setIsSectionDragOver] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+
+  const updateSlot = (slot: number, item: ProductImageSlot | null) => {
+    const next = [...valueRef.current];
+    while (next.length < 4) next.push(null);
+    next[slot] = item;
+    const sliced = next.slice(0, 4);
+    valueRef.current = sliced;
+    onChange(sliced);
+  };
 
   // Ensure value is always array of 4
   const slots = Array.from({ length: 4 }, (_, i) => value[i] ?? null);
@@ -49,15 +62,12 @@ export function ProductImageUpload({
     try {
       const dataUri = await fileToDataUri(file);
       const result = await upload.mutateAsync({ dataUri });
-      const next = [...value];
-      while (next.length < 4) next.push(null);
-      next[slot] = {
+      updateSlot(slot, {
         url: result.url,
         publicId: result.publicId,
         preview: result.url,
-        altText: next[slot]?.altText || '',
-      };
-      onChange(next.slice(0, 4));
+        altText: valueRef.current[slot]?.altText || '',
+      });
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : 'Upload failed');
     } finally {
@@ -65,38 +75,24 @@ export function ProductImageUpload({
     }
   }
 
-  // ─── URL Upload Handler (from web drag & drop or paste) ───
+  // ─── URL Upload Handler (allow direct http/https URLs without passing non-data URIs to uploadImage) ───
   async function handleUrlUpload(slot: number, url: string) {
-    if (!url.trim()) return;
     const cleanUrl = url.trim();
+    if (!cleanUrl) return;
     setLocalError(null);
-    setUploadingSlot(slot);
-
     try {
-      // First try sending URL to backend (Cloudinary/ImageKit can download and store remote URLs permanently)
-      const result = await upload.mutateAsync({ dataUri: cleanUrl });
-      const next = [...value];
-      while (next.length < 4) next.push(null);
-      next[slot] = {
-        url: result.url,
-        publicId: result.publicId,
-        preview: result.url,
-        altText: next[slot]?.altText || '',
-      };
-      onChange(next.slice(0, 4));
-    } catch (err) {
-      console.warn('Backend remote upload failed, storing direct image URL:', err);
-      // Fallback: use direct URL so user is never blocked
-      const next = [...value];
-      while (next.length < 4) next.push(null);
-      next[slot] = {
-        url: cleanUrl,
-        preview: cleanUrl,
-        altText: next[slot]?.altText || '',
-      };
-      onChange(next.slice(0, 4));
-    } finally {
-      setUploadingSlot(null);
+      const parsed = new URL(cleanUrl);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        setLocalError('Only http/https image URLs are allowed.');
+        return;
+      }
+      updateSlot(slot, {
+        url: parsed.toString(),
+        preview: parsed.toString(),
+        altText: valueRef.current[slot]?.altText || '',
+      });
+    } catch {
+      setLocalError('Please enter a valid http/https image URL.');
     }
   }
 
@@ -269,6 +265,10 @@ export function ProductImageUpload({
   }, []);
 
   // ─── Clipboard Paste (Ctrl+V) Support ───
+  const handleFileRef = useRef(handleFile);
+  useEffect(() => {
+    handleFileRef.current = handleFile;
+  });
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -280,8 +280,8 @@ export function ProductImageUpload({
           const file = item.getAsFile();
           if (file) {
             e.preventDefault();
-            const firstEmpty = slots.findIndex((s) => s === null);
-            void handleFile(firstEmpty !== -1 ? firstEmpty : 0, file);
+            const firstEmpty = [0, 1, 2, 3].find((idx) => !valueRef.current[idx]);
+            void handleFileRef.current(firstEmpty !== undefined ? firstEmpty : 0, file);
             break;
           }
         }
@@ -290,7 +290,7 @@ export function ProductImageUpload({
 
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, [slots]);
+  }, []);
 
   function removeSlot(slot: number) {
     const next = [...value];

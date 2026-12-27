@@ -58,13 +58,13 @@ export class AuthService implements OnModuleInit {
    * Eliminates hardcoded authentication bypasses while guaranteeing initial deployment access.
    */
   private async ensureAdminAccount(): Promise<void> {
-    const adminEmail = process.env.ADMIN_EMAIL?.trim();
+    const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     const adminPassword = process.env.ADMIN_PASSWORD?.trim();
 
     if (!adminEmail || !adminPassword) return;
 
     try {
-      const existing = await this.prisma.user.findFirst({
+      const existing = await this.prisma.$primary().user.findFirst({
         where: { email: adminEmail },
       });
 
@@ -130,13 +130,32 @@ export class AuthService implements OnModuleInit {
     email: string;
     type: string;
   }> {
+    const rawId = identifier.trim();
+    const normalizedEmail = rawId.includes('@') ? rawId.toLowerCase() : rawId;
+    const rateKey = `ratelimit:login:${normalizedEmail}`;
+    try {
+      const attempts = await redis.incr(rateKey);
+      if (attempts === 1) await redis.expire(rateKey, 900);
+      if (attempts > 15) {
+        throw new UnauthorizedException(
+          'Too many login attempts. Please try again in 15 minutes.',
+        );
+      }
+    } catch (err) {
+      if (err instanceof UnauthorizedException) throw err;
+    }
+
     const record = await this.prisma.$primary().user.findFirst({
       where: {
-        OR: [{ email: identifier }, { phone: identifier }],
+        OR: [{ email: normalizedEmail }, { phone: rawId }],
       },
     });
 
     if (!record) {
+      await bcrypt.compare(
+        password,
+        '$2b$10$CwTycUXWue0Thq9StjUM0uJ8l4X8yT7j9dH8pA8x2lB8w8F8nM8aS',
+      );
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -150,7 +169,9 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const targetEmail = record.email;
+    await redis.del(rateKey).catch(() => {});
+
+    const targetEmail = record.email?.trim().toLowerCase();
     if (!targetEmail) {
       throw new UnauthorizedException(
         'Account has no email for OTP verification. Please contact support.',
@@ -231,7 +252,7 @@ export class AuthService implements OnModuleInit {
     name: string;
     password: string;
   }) {
-    const email = input.email?.trim();
+    const email = input.email?.trim().toLowerCase();
     if (!email)
       throw new BadRequestException('Email is required for MFA registration');
     const existing = await this.prisma.$primary().user.findFirst({
@@ -242,7 +263,7 @@ export class AuthService implements OnModuleInit {
     });
     if (existing)
       throw new ConflictException(
-        existing.email === email
+        existing.email?.toLowerCase() === email
           ? 'Email already exists'
           : 'Phone number already exists',
       );
@@ -260,10 +281,11 @@ export class AuthService implements OnModuleInit {
     };
   }
   async verifyOtp(
-    email: string,
+    emailInput: string,
     code: string,
     type: string,
   ): Promise<{ token: string; user: AuthUser }> {
+    const email = emailInput.trim().toLowerCase();
     const purpose = (type || 'LOGIN').toUpperCase();
     const lockoutKey = `otp:lockout:${email}`;
     if (await redis.get(lockoutKey)) {
@@ -387,7 +409,7 @@ export class AuthService implements OnModuleInit {
     }
 
     const googleId = payload.sub;
-    const email = payload.email || null;
+    const email = payload.email ? payload.email.trim().toLowerCase() : null;
     const name = payload.name || null;
     const picture = payload.picture || null; // Google profile image URL
 
@@ -400,11 +422,14 @@ export class AuthService implements OnModuleInit {
         );
       }
       record = await primary.user.findUnique({ where: { email } });
-      // Only link an existing account when Google still manages the mailbox.
+      // Never auto-link privileged accounts (must keep password + email OTP MFA),
+      // and only link customer accounts when Google manages the mailbox.
       if (
         record &&
         (record.googleId ||
-          (!email.toLowerCase().endsWith('@gmail.com') && !payload.hd))
+          record.role === UserRole.ADMIN ||
+          record.role === UserRole.STAFF ||
+          (!email.endsWith('@gmail.com') && !payload.hd))
       ) {
         throw new UnauthorizedException(
           'Use the original sign-in method for this account.',
@@ -462,17 +487,7 @@ export class AuthService implements OnModuleInit {
 
     try {
       const payload = await this.jwt.verifyAsync<JwtPayload>(token);
-
-      // Graceful fallback for legacy active sessions with sub === 'admin'
-      if (payload.sub === 'admin') {
-        const adminEmail = process.env.ADMIN_EMAIL;
-        const dbAdmin = await this.prisma.user.findFirst({
-          where: adminEmail ? { email: adminEmail } : { role: UserRole.ADMIN },
-        });
-        if (dbAdmin) {
-          return this.sanitize(dbAdmin);
-        }
-      }
+      if (!payload.sub || payload.sub === 'admin') return null;
 
       const record = await this.prisma.$primary().user.findUnique({
         where: { id: payload.sub },

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Button, Card, Input, Label, Select, Badge, Spinner } from '@/components/ui';
 import { formatDate } from '@/lib/format';
@@ -10,14 +11,21 @@ import { Plus, ShieldAlert, Shield } from 'lucide-react';
 export default function StaffPage() {
   const utils = trpc.useUtils();
   const { data: me } = trpc.auth.me.useQuery();
+  const isAdmin = me?.role === 'ADMIN';
   const { data: staff, isLoading, error } = trpc.user.getUsers.useQuery(undefined, {
+    enabled: isAdmin,
     retry: false,
   });
   const create = trpc.user.createUser.useMutation({
     onSuccess: () => {
       utils.user.getUsers.invalidate();
       setShowForm(false);
+      setName('');
+      setEmail('');
+      setPassword('');
+      toast.success('Staff account created');
     },
+    onError: (err) => toast.error(err.message || 'Failed to create account'),
   });
 
   const [showForm, setShowForm] = useState(false);
@@ -62,9 +70,6 @@ export default function StaffPage() {
             onSubmit={(e) => {
               e.preventDefault();
               create.mutate({ name, email, password, role });
-              setName('');
-              setEmail('');
-              setPassword('');
             }}
           >
             <div>

@@ -17,9 +17,10 @@ export class PaymentService {
   ) {}
 
   async getPaymentHistory(userId: string) {
-    return this.prisma.payment.findMany({
+    return this.prisma.$primary().payment.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
+      take: 100,
       select: {
         id: true,
         orderId: true,
@@ -37,7 +38,7 @@ export class PaymentService {
 
   async adminGetPayments(input?: StaffListInput) {
     const match = { contains: input?.search, mode: 'insensitive' as const };
-    return this.prisma.payment.findMany({
+    return this.prisma.$primary().payment.findMany({
       ...pageOptions(input),
       where: {
         ...(input
@@ -106,11 +107,26 @@ export class PaymentService {
         code: 'NOT_FOUND',
         message: 'Payment record not found',
       });
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    if (!keyId) {
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Payment verification is not configured',
+      });
+    }
     const gateway = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID!,
+      key_id: keyId,
       key_secret: secret,
     });
-    const entity = await gateway.payments.fetch(input.razorpay_payment_id);
+    let entity;
+    try {
+      entity = await gateway.payments.fetch(input.razorpay_payment_id);
+    } catch {
+      throw new TRPCError({
+        code: 'BAD_GATEWAY',
+        message: 'Unable to verify payment status with payment provider.',
+      });
+    }
     if (
       entity.order_id !== input.razorpay_order_id ||
       entity.status !== 'captured'
@@ -118,6 +134,12 @@ export class PaymentService {
       throw new TRPCError({
         code: 'CONFLICT',
         message: 'Awaiting capture. Check your orders before paying again.',
+      });
+    }
+    if (Number(entity.amount_refunded ?? 0) > 0) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'This payment has already been refunded.',
       });
     }
     const result = await this.capture(
@@ -133,6 +155,7 @@ export class PaymentService {
   }
 
   async recordFailure(gatewayOrderId: string) {
+    if (!gatewayOrderId || !gatewayOrderId.trim()) return;
     await this.prisma.payment.updateMany({
       where: {
         paymentMethod: 'RAZORPAY',
@@ -154,6 +177,7 @@ export class PaymentService {
       !gatewayOrderId ||
       !paymentId ||
       !Number.isSafeInteger(amountPaise) ||
+      amountPaise <= 0 ||
       currency !== 'INR'
     ) {
       throw new Error('Incomplete capture receipt');

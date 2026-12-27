@@ -3,7 +3,7 @@
 import { useSavedProduct } from '@/lib/wishlist';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Heart, Star, Eye } from 'lucide-react';
 
 interface Product {
@@ -37,11 +37,13 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
   const mrp = discountPct > 0
     ? Number(product.netPrice)
     : null;
-  const savings = mrp ? mrp - netPrice : 0;
+  const savings = mrp ? Math.round((mrp - netPrice) * 100) / 100 : 0;
 
-  const isNew = product.createdAt 
-    ? (new Date().getTime() - new Date(product.createdAt).getTime()) < 30 * 24 * 60 * 60 * 1000
-    : false;
+  const [isNew, setIsNew] = useState(false);
+  useEffect(() => {
+    if (!product.createdAt) return;
+    setIsNew(Date.now() - new Date(product.createdAt).getTime() < 30 * 24 * 60 * 60 * 1000);
+  }, [product.createdAt]);
 
   const totalStock = product.variants && product.variants.length > 0
     ? product.variants.reduce((acc, v) => acc + (v.stockQty || 0), 0)
@@ -50,7 +52,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
 
   const href = `/product/${product.slug || product.id}`;
   
-  const primaryImage = product.images?.[0]?.url || '/banners/banner_saree.png';
+  const primaryImage = product.images?.[0]?.url || '/banners/dussehra_festival.jpg';
   const secondaryImage = product.images?.[1]?.url || primaryImage;
 
   const toggleWishlist = (e: React.MouseEvent) => {
@@ -132,7 +134,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
         </button>
 
         {/* Slide-Up Quick View on Hover */}
-        <div className="absolute inset-x-3 bottom-3 z-20 transform translate-y-12 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out">
+        <div className="absolute inset-x-3 bottom-3 z-20 transform translate-y-12 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 transition-all duration-300 ease-out">
           <Link
             href={href}
             className="w-full py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg backdrop-blur-md bg-[#15070e]/95 text-[#f3dfa2] hover:bg-[#85142b] hover:text-white border border-[#c59b27]/30 transition-all duration-200"

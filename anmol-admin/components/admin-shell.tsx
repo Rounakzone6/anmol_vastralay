@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLogout } from '@/components/providers';
@@ -51,7 +51,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: user, isPending, error, refetch } = trpc.auth.me.useQuery(undefined, { retry: false });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  const isUnauthorized = error?.data?.code === 'UNAUTHORIZED';
+  useEffect(() => {
+    if (isUnauthorized) {
+      logout();
+    }
+  }, [isUnauthorized, logout]);
+
   if (isPending) return <p role="status" className="p-10">Checking staff access…</p>;
+  if (isUnauthorized) return <p role="status" className="p-10">Session expired. Redirecting to sign in…</p>;
   if (error || !user || !['ADMIN','STAFF'].includes(user.role)) return <div className="p-10 space-y-4"><p>Staff access could not be confirmed.</p><button className="underline" onClick={() => refetch()}>Retry</button> <button className="underline" onClick={logout}>Sign in again</button></div>;
   const current = links.find(link => pathname === link.href || pathname.startsWith(link.href + '/'));
   const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);

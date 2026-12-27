@@ -66,7 +66,8 @@ export function ProductPricing({
                 className="pr-9 font-bold text-lg rounded-xl border-slate-200 shadow-inner text-rose-600"
                 type="number"
                 min={0}
-                max={100}
+                max={99.99}
+                step="0.01"
                 value={discountPercent}
                 onChange={(e) => setDiscountPercent(e.target.value)}
                 placeholder="0"
@@ -130,6 +131,7 @@ export function ProductPricing({
                     className="pl-9 font-bold text-lg rounded-xl border-slate-200 shadow-inner focus:border-indigo-500 focus:ring-indigo-500"
                     type="number"
                     min={1}
+                    step="0.01"
                     value={extraSayaPrice}
                     onChange={(e) => setExtraSayaPrice(e.target.value)}
                     required

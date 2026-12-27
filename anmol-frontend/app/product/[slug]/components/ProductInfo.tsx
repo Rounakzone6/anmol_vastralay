@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { Heart, Share2, Star, Zap, Truck, BadgeCheck, ShoppingCart } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 export function ProductInfo({
   displayProduct,
@@ -68,9 +69,14 @@ export function ProductInfo({
           <button
             onClick={() => {
               if (navigator.share) {
-                navigator.share({ title: displayProduct.name, url: window.location.href });
-              } else {
-                navigator.clipboard.writeText(window.location.href);
+                navigator
+                  .share({ title: displayProduct.name, url: window.location.href })
+                  .catch(() => {});
+              } else if (navigator.clipboard?.writeText) {
+                navigator.clipboard
+                  .writeText(window.location.href)
+                  .then(() => toast.success('Product link copied'))
+                  .catch(() => toast.error('Could not copy link'));
               }
             }}
             className="flex cursor-pointer h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm hover:shadow transition-all"
@@ -175,7 +181,7 @@ export function ProductInfo({
           <div className="flex flex-wrap gap-2">
             {availableSizes.map((size: string) => {
               const variant = variants.find(
-                (v: any) => v.color === selectedColor && v.size === size
+                (v: any) => (v.color || '') === selectedColor && v.size === size
               );
               const outOfStock = variant && variant.stockQty <= 0;
               return (
@@ -252,7 +258,7 @@ export function ProductInfo({
           id="btn-buy-now"
           onClick={() => {
             if (!isAuthenticated) { router.push('/login?redirect=/product/' + slug); return; }
-            if (variants.length > 0 && !selectedVariant) { alert('Please select color & size'); return; }
+            if (variants.length > 0 && !selectedVariant) { toast.error('Please select color & size'); return; }
             addToCartMutation.mutate(
               { productId: displayProduct.id, variantId: selectedVariant?.id, quantity: 1 },
               { onSuccess: () => router.push('/cart') }
@@ -272,9 +278,9 @@ export function ProductInfo({
       {/* Login nudge */}
       {!isAuthenticated && (
         <p className="mt-3 text-xs text-gray-500 text-center">
-          <Link href="/login" className="text-[#85142b] hover:underline font-semibold">Login</Link>
+          <Link href={`/login?redirect=/product/${encodeURIComponent(slug)}`} className="text-[#85142b] hover:underline font-semibold">Login</Link>
           {' '}or{' '}
-          <Link href="/register" className="text-[#85142b] hover:underline font-semibold">Register</Link>
+          <Link href={`/register?redirect=/product/${encodeURIComponent(slug)}`} className="text-[#85142b] hover:underline font-semibold">Register</Link>
           {' '}to add items to your cart.
         </p>
       )}
@@ -312,7 +318,7 @@ export function ProductInfo({
           </h3>
           <div 
             className="text-gray-700 text-sm leading-relaxed space-y-3 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-3 [&>ol]:list-decimal [&>ol]:pl-5 [&>ol]:mb-3 [&>strong]:font-semibold [&>b]:font-semibold [&>h4]:font-bold [&>h4]:mt-4 [&>h4]:mb-2 [&>h3]:font-bold [&>h3]:text-base [&>h3]:mt-5 [&>h3]:mb-2"
-            dangerouslySetInnerHTML={{ __html: displayProduct.description }} 
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(displayProduct.description) }} 
           />
         </div>
       )}

@@ -8,27 +8,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-anmol_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # PostgreSQL Read Replica (for testing read-write splitting and load balancing locally)
-  postgres-replica:
-    image: postgres:16-alpine
-    container_name: anmol-db-replica
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-anmol_db}
-    ports:
-      - "5433:5432"
-    volumes:
-      - postgres_replica_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
@@ -40,7 +22,7 @@ services:
     image: redis:7-alpine
     container_name: anmol-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -55,12 +37,11 @@ services:
     build:
       context: ./anmol-backend
       dockerfile: Dockerfile
-    container_name: anmol-backend
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: ${BACKEND_PORT:-3001}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-anmol_db}
-      DATABASE_READ_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres-replica:5432/${POSTGRES_DB:-anmol_db}
+      DATABASE_READ_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-anmol_db}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       JWT_SECRET: ${JWT_SECRET:-dev-secret-key-change-in-production}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@anmolvastralay.com}
@@ -71,20 +52,32 @@ services:
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      IMAGEKIT_PUBLIC_KEY: ${IMAGEKIT_PUBLIC_KEY:-}
+      IMAGEKIT_PRIVATE_KEY: ${IMAGEKIT_PRIVATE_KEY:-}
+      IMAGEKIT_URL_ENDPOINT: ${IMAGEKIT_URL_ENDPOINT:-}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_SIGNING_SECRET: ${RESEND_SIGNING_SECRET:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      STORE_ADDRESS: ${STORE_ADDRESS:-}
+      STORE_GSTIN: ${STORE_GSTIN:-}
+      STORE_PHONE: ${STORE_PHONE:-}
+      STORE_HSN: ${STORE_HSN:-}
+      BULL_BOARD_USER: ${BULL_BOARD_USER:-admin}
+      BULL_BOARD_PASSWORD: ${BULL_BOARD_PASSWORD:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     depends_on:
       postgres:
-        condition: service_healthy
-      postgres-replica:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/health/live', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -114,22 +107,23 @@ services:
   # Gemini/RAG AI service
   ai-service:
     build:
-      context: ./ai-service
+      context: ./AI-service
       dockerfile: Dockerfile
     container_name: anmol-ai-service
     environment:
       NODE_ENV: production
       PORT: 3010
       GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
       BACKEND_API_URL: http://backend:3001
       AI_SERVICE_INTERNAL_TOKEN: ${AI_SERVICE_INTERNAL_TOKEN}
       KNOWLEDGE_BASE_PATH: ./knowledgeBase.json
     ports:
-      - "3010:3010"
+      - "127.0.0.1:3010:3010"
     depends_on:
       - backend
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3010/health"]
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3010/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -140,17 +134,23 @@ services:
     build:
       context: .
       dockerfile: anmol-admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/trpc}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3002}
+        NEXT_PUBLIC_STORE_ADDRESS: ${NEXT_PUBLIC_STORE_ADDRESS:-}
+        NEXT_PUBLIC_STORE_GSTIN: ${NEXT_PUBLIC_STORE_GSTIN:-}
+        NEXT_PUBLIC_STORE_UPI: ${NEXT_PUBLIC_STORE_UPI:-}
     container_name: anmol-admin
     environment:
       INTERNAL_TRPC_URL: http://backend:3001/trpc
-      NEXT_PUBLIC_API_URL: http://localhost:3001/trpc
-      NEXT_PUBLIC_SITE_URL: http://localhost:3002
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/trpc}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3002}
     ports:
       - "3002:3002"
     depends_on:
       - backend
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3002"]
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3002/login', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -172,8 +172,10 @@ services:
 
 volumes:
   postgres_data:
-  postgres_replica_data:
   redis_data:
+
+# Note: Remove the backend host port mapping before running --scale backend=3,
+# and isolate WhatsApp Web (Baileys) + crons to a single leader worker.
 
 # Usage:
 #   docker-compose up                # Start all services

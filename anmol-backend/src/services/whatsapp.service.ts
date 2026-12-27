@@ -41,24 +41,44 @@ export class WhatsappService {
    * "Your appointment is coming up on {{1}} at {{2}}"
    * So we will map: 1 -> Order Date, 2 -> Order Amount/ID
    */
+  private formatToWhatsapp(phone: string): string {
+    let cleaned = phone.trim().replace(/^whatsapp:/i, '').replace(/[\s-]/g, '');
+    if (/^\d{10}$/.test(cleaned)) {
+      cleaned = `+91${cleaned}`;
+    } else if (/^91\d{10}$/.test(cleaned)) {
+      cleaned = `+${cleaned}`;
+    } else if (!cleaned.startsWith('+')) {
+      cleaned = `+91${cleaned}`;
+    }
+    return `whatsapp:${cleaned}`;
+  }
+
+  private canUseDevFallback(): boolean {
+    return (
+      process.env.NODE_ENV === 'development' ||
+      process.env.NODE_ENV === 'test'
+    );
+  }
+
   async sendOrderConfirmation(
     phone: string,
     orderId: string,
     amount: number,
   ): Promise<boolean> {
     if (!this.isConfigured || !this.twilioClient) {
-      this.logger.log(
-        `[DEV WHATSAPP] To ${phone}: Order ${orderId} confirmed.`,
+      if (this.canUseDevFallback()) {
+        this.logger.log(
+          `[DEV WHATSAPP] To ***${phone.slice(-4)}: Order ${orderId} confirmed.`,
+        );
+        return true;
+      }
+      this.logger.error(
+        'Twilio WhatsApp is not configured; order confirmation not sent.',
       );
-      return true;
+      return false;
     }
 
-    // Ensure phone has country code and whatsapp: prefix
-    let formattedPhone = phone;
-    if (!formattedPhone.startsWith('+')) {
-      formattedPhone = '+91' + formattedPhone; // default to India
-    }
-    const to = `whatsapp:${formattedPhone}`;
+    const to = this.formatToWhatsapp(phone);
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
@@ -86,15 +106,19 @@ export class WhatsappService {
    */
   async sendMessage(phone: string, text: string): Promise<boolean> {
     if (!this.isConfigured || !this.twilioClient) {
-      this.logger.log(`[DEV WHATSAPP] To ${phone}: ${text}`);
-      return true;
+      if (this.canUseDevFallback()) {
+        this.logger.log(
+          `[DEV WHATSAPP] To ***${phone.slice(-4)}: [length: ${text.length}]`,
+        );
+        return true;
+      }
+      this.logger.error(
+        'Twilio WhatsApp is not configured; message not sent.',
+      );
+      return false;
     }
 
-    let formattedPhone = phone;
-    if (!formattedPhone.startsWith('+')) {
-      formattedPhone = '+91' + formattedPhone; // default to India
-    }
-    const to = `whatsapp:${formattedPhone}`;
+    const to = this.formatToWhatsapp(phone);
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access

@@ -16,9 +16,9 @@ export default function NotFound() {
           <h3 className="text-lg font-medium text-gray-900 mb-4">Explore our collections</h3>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <Link href="/collections/saree" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Sarees</Link>
-            <Link href="/collections/women" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Women's Wear</Link>
-            <Link href="/collections/men" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Men's Wear</Link>
-            <Link href="/collections/kids" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Kids Collection</Link>
+            <Link href="/collections/lehenga" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Lehengas</Link>
+            <Link href="/collections/shirt-jeans" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Shirt &amp; Jeans</Link>
+            <Link href="/collections/kids-wear" className="text-gray-600 hover:text-[#85142b] p-2 bg-gray-50 rounded hover:bg-gray-100 transition-colors">Kids Collection</Link>
           </div>
         </div>
 

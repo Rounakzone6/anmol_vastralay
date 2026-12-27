@@ -226,11 +226,14 @@ export function useRegister() {
       setShowReceiptModal(true);
 
       if (data.status === 'ESTIMATE') return;
-      // Reset cart and customer inputs for next customer
+      // Reset cart, payment settings, and customer inputs for next customer
       setCart([]);
       setCustomerPhone('');
       setCustomerName('');
       setDiscountVal(0);
+      setDiscountType('FLAT');
+      setTaxRate(0);
+      setPaymentMethod('CASH');
       setCashEntry(null);
       setSplitCash(0);
       setSplitUPI(0);
@@ -481,6 +484,9 @@ export function useRegister() {
     const fingerprint = JSON.stringify([
       cart,
       customerPhone,
+      customerName,
+      sendWhatsApp,
+      cashierNotes,
       paymentMethod,
       splitPaymentsPayload,
       grandTotal,
@@ -559,6 +565,9 @@ export function useRegister() {
     setCustomerName('');
     setCustomerPhone('');
     setDiscountVal(0);
+    setDiscountType('FLAT');
+    setTaxRate(0);
+    setPaymentMethod('CASH');
     setCashEntry(null);
     setSplitCash(0);
     setSplitUPI(0);

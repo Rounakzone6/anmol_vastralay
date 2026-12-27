@@ -1,5 +1,6 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { PrismaClient } from '@prisma/client';
+import type { Request } from 'express';
 import type { AuthService, AuthUser } from '@backend/services/auth.service';
 import type { CloudinaryService } from '@backend/services/cloudinary.service';
 import type { CategoryService } from '@backend/services/category.service';
@@ -20,6 +21,7 @@ export interface TRPCContext {
   cloudinary: CloudinaryService;
   auth: AuthService;
   user: AuthUser | null;
+  req?: Request;
   services: {
     category: CategoryService;
     product: ProductService;

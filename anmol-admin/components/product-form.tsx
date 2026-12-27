@@ -64,11 +64,12 @@ function ProductEditor({ productId, product }: ProductFormProps & { product?: Re
     } else {
       const grouped = new Map<string, { sizes: string[]; stockQtys: number[] }>();
       product.variants.forEach((v: import('@/lib/trpc').ProductRow['variants'][number]) => {
+        if (!v.size) return;
         if (!grouped.has(v.color)) {
           grouped.set(v.color, { sizes: [], stockQtys: [] });
         }
         const g = grouped.get(v.color)!;
-        if (v.size) g.sizes.push(v.size);
+        g.sizes.push(v.size);
         g.stockQtys.push(v.stockQty);
       });
       const mapped = Array.from(grouped.entries()).map(([color, data]) => ({
@@ -99,6 +100,9 @@ function ProductEditor({ productId, product }: ProductFormProps & { product?: Re
   const create = trpc.product.create.useMutation({
     onSuccess: () => {
       utils.product.list.invalidate();
+      utils.product.getOutOfStockVariants.invalidate();
+      utils.dashboard.getStats.invalidate();
+      utils.dashboard.getCategoryInventory.invalidate();
       toast.success('Product added successfully!');
       
       // Reset form fields
@@ -129,6 +133,9 @@ function ProductEditor({ productId, product }: ProductFormProps & { product?: Re
     onSuccess: () => {
       utils.product.list.invalidate();
       utils.product.getById.invalidate({ id: productId! });
+      utils.product.getOutOfStockVariants.invalidate();
+      utils.dashboard.getStats.invalidate();
+      utils.dashboard.getCategoryInventory.invalidate();
       toast.success('Product updated successfully!');
       router.push('/products');
     },

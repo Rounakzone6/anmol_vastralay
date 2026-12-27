@@ -28,7 +28,7 @@ function ProfileContent() {
   useEffect(() => {
     setIsClient(true);
     if (isHydrated && !isAuthenticated) {
-      router.push('/login?redirect=/profile');
+      router.replace('/login?redirect=/profile');
     }
   }, [isHydrated, isAuthenticated, router]);
 
@@ -112,7 +112,7 @@ function ProfileContent() {
       </div>
 
       {/* Tab Navigation */}
-      <div className="sticky top-[calc(theme(spacing.20)+32px)] z-40 bg-white border-b border-gray-200 shadow-sm">
+      <div className="sticky top-28 z-40 bg-white border-b border-gray-200 shadow-sm">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="flex gap-0 overflow-x-auto no-scrollbar">
             {tabs.map(({ key, label, icon: Icon }) => (

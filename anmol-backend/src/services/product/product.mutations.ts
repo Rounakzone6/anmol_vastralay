@@ -25,6 +25,7 @@ import {
   MAX_PRODUCT_IMAGES,
   validateProductImages,
 } from '@backend/utils/product-images';
+import { sanitizeProductHtml } from '@backend/utils/sanitize-html';
 
 export class ProductMutations {
   constructor(
@@ -36,9 +37,11 @@ export class ProductMutations {
     // The shared Redis client queues offline commands indefinitely.
     if (redis.status !== 'ready') return;
     try {
-      const stream = redis.scanStream({ match: 'product:*', count: 100 });
-      for await (const keys of stream as AsyncIterable<string[]>) {
-        if (keys.length > 0) await redis.del(...keys);
+      for (const pattern of ['product:*', 'search:suggestions:*']) {
+        const stream = redis.scanStream({ match: pattern, count: 100 });
+        for await (const keys of stream as AsyncIterable<string[]>) {
+          if (keys.length > 0) await redis.del(...keys);
+        }
       }
     } catch (err) {
       console.error('Failed to invalidate product cache:', err);
@@ -91,6 +94,16 @@ export class ProductMutations {
     });
     if (!category) notFound('Category');
 
+    if (input.subcategoryId) {
+      const sub = await this.prisma.subcategory.findFirst({
+        where: { id: input.subcategoryId, categoryId: input.categoryId },
+        select: { id: true },
+      });
+      if (!sub) {
+        badRequest('Selected subcategory does not belong to this category');
+      }
+    }
+
     const allowsExtraSaya =
       input.allowsExtraSaya ?? input.kind === ProductKind.SAREE;
     this.validateProductVariants(
@@ -128,7 +141,7 @@ export class ProductMutations {
         brand: input.brand,
         categoryId: input.categoryId,
         subcategoryId: input.subcategoryId || null,
-        description: input.description,
+        description: sanitizeProductHtml(input.description),
         metaTitle: input.metaTitle,
         metaDescription: input.metaDescription,
 
@@ -209,11 +222,25 @@ export class ProductMutations {
       badRequest('Extra saya is only available for saree products');
     }
 
+    const targetCategoryId = input.categoryId ?? existing.categoryId;
     if (input.categoryId) {
       const category = await this.prisma.category.findUnique({
         where: { id: input.categoryId },
       });
       if (!category) notFound('Category');
+    }
+    const targetSubcategoryId =
+      input.subcategoryId !== undefined
+        ? input.subcategoryId
+        : existing.subcategoryId;
+    if (targetSubcategoryId) {
+      const sub = await this.prisma.subcategory.findFirst({
+        where: { id: targetSubcategoryId, categoryId: targetCategoryId },
+        select: { id: true },
+      });
+      if (!sub) {
+        badRequest('Selected subcategory does not belong to this category');
+      }
     }
 
     const slug = input.slug;
@@ -243,7 +270,10 @@ export class ProductMutations {
           categoryId: input.categoryId,
           subcategoryId:
             input.subcategoryId !== undefined ? input.subcategoryId : undefined,
-          description: input.description,
+          description:
+            input.description !== undefined
+              ? sanitizeProductHtml(input.description)
+              : undefined,
           metaTitle: input.metaTitle,
           metaDescription: input.metaDescription,
 
@@ -342,7 +372,9 @@ export class ProductMutations {
         return oldImages.filter(
           (old) =>
             !imageUrls.some(
-              (img) => old.url === img.url || old.publicId === img.publicId,
+              (img) =>
+                old.url === img.url ||
+                (Boolean(old.publicId) && old.publicId === img.publicId),
             ),
         );
       }
@@ -381,7 +413,16 @@ export class ProductMutations {
     if (!existing) notFound('Product');
 
     if (input.hard) {
-      await this.prisma.product.delete({ where: { id: input.id } });
+      try {
+        await this.prisma.product.delete({ where: { id: input.id } });
+      } catch (err: any) {
+        if (err?.code === 'P2003') {
+          badRequest(
+            'Cannot permanently delete a product referenced by orders. Hide it instead.',
+          );
+        }
+        throw err;
+      }
       await this.cleanupUnusedImages(existing.images);
       await this.invalidateCache();
       return { success: true };
@@ -489,25 +530,27 @@ export class ProductMutations {
   }
 
   async addImage(input: z.infer<typeof AddImageSchema>) {
-    const product = await this.prisma.product.findUnique({
-      where: { id: input.productId },
-    });
-    if (!product) notFound('Product');
+    const image = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Product" WHERE id = ${input.productId} FOR UPDATE`;
+      if (!rows.length) notFound('Product');
 
-    const count = await this.prisma.productImage.count({
-      where: { productId: input.productId },
-    });
-    if (count >= MAX_PRODUCT_IMAGES) {
-      badRequest(`Maximum ${MAX_PRODUCT_IMAGES} images per product`);
-    }
+      const count = await tx.productImage.count({
+        where: { productId: input.productId },
+      });
+      if (count >= MAX_PRODUCT_IMAGES) {
+        badRequest(`Maximum ${MAX_PRODUCT_IMAGES} images per product`);
+      }
 
-    const image = await this.prisma.productImage.create({
-      data: {
-        productId: input.productId,
-        url: input.url,
-        publicId: input.publicId,
-        sortOrder: input.sortOrder ?? count,
-      },
+      return tx.productImage.create({
+        data: {
+          productId: input.productId,
+          url: input.url,
+          publicId: input.publicId,
+          altText: input.altText,
+          sortOrder: input.sortOrder ?? count,
+        },
+      });
     });
     await this.invalidateCache();
     return image;

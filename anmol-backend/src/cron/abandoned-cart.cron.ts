@@ -82,8 +82,12 @@ export class AbandonedCartCron {
             userId,
             phone,
           });
-          // Mark as reminded so we don't spam them again for this specific abandonment
+          // Mark as reminded and remove from active tracking set so old entries are not scanned forever
           await redis.sadd('carts:reminded', userId);
+          await redis.zrem('carts:updated_at', userId);
+        } else {
+          // No phone on account or address; drop from hourly scan until cart changes again
+          await redis.zrem('carts:updated_at', userId);
         }
       }
 

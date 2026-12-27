@@ -354,23 +354,47 @@ export const posRouter = router({
       }
       const invoiceNumber = `INV-POS-${datePart}-${String(dailySeq).padStart(5, '0')}`;
 
-      const cleanPhone =
+      // Step F: Concurrency-Safe Customer Lookup/Create (preserve existing names on phone match!)
+      const rawDigits =
         input.customerPhone?.replace(/[^0-9]/g, '').trim() || '';
+      const cleanPhone = /^\d{10}$/.test(rawDigits)
+        ? `+91${rawDigits}`
+        : rawDigits
+          ? `+${rawDigits}`
+          : '';
 
-      // Step F: Concurrency-Safe Customer Upsert (Executed OUTSIDE transaction to eliminate row-lock deadlocks)
       let userId: string;
       if (cleanPhone) {
-        const customer = await ctx.prisma.user.upsert({
-          where: { phone: cleanPhone },
-          update: input.customerName ? { name: input.customerName.trim() } : {},
-          create: {
-            phone: cleanPhone,
-            name: input.customerName?.trim() || 'Valued Customer',
-            role: 'CUSTOMER',
-          },
-          select: { id: true },
+        const existingCustomer = await ctx.prisma.$primary().user.findFirst({
+          where: { OR: [{ phone: cleanPhone }, { phone: rawDigits }] },
+          select: { id: true, name: true, role: true },
         });
-        userId = customer.id;
+        if (existingCustomer) {
+          userId = existingCustomer.id;
+          // Only backfill blank name for customer records; never overwrite existing names or staff/admin profiles.
+          if (
+            !existingCustomer.name &&
+            existingCustomer.role === 'CUSTOMER' &&
+            input.customerName?.trim()
+          ) {
+            await ctx.prisma.user.update({
+              where: { id: existingCustomer.id },
+              data: { name: input.customerName.trim() },
+            });
+          }
+        } else {
+          const customer = await ctx.prisma.user.upsert({
+            where: { phone: cleanPhone },
+            update: {},
+            create: {
+              phone: cleanPhone,
+              name: input.customerName?.trim() || 'Valued Customer',
+              role: 'CUSTOMER',
+            },
+            select: { id: true },
+          });
+          userId = customer.id;
+        }
       } else {
         const walkin = await ctx.prisma.user.upsert({
           where: { email: 'walkin@anmolvastralay.local' },
@@ -688,13 +712,17 @@ export const posRouter = router({
 
   // ─── 6. Register Day Summary / Z-Report ──────────────────────────────────
   getRegisterSummary: staffProcedure.query(async ({ ctx }) => {
-    const todayMidnight = new Date();
-    todayMidnight.setHours(0, 0, 0, 0);
+    // Compute midnight in Asia/Kolkata (UTC+05:30) regardless of container timezone
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+    nowIst.setUTCHours(0, 0, 0, 0);
+    const todayMidnight = new Date(nowIst.getTime() - IST_OFFSET_MS);
 
     const [todayOrders, todayPayments] = await Promise.all([
-      ctx.prisma.order.findMany({
+      ctx.prisma.$primary().order.findMany({
         where: {
           source: 'POS',
+          status: { not: 'CANCELLED' },
           createdAt: { gte: todayMidnight },
         },
         select: {
@@ -702,9 +730,10 @@ export const posRouter = router({
           totalAmount: true,
         },
       }),
-      ctx.prisma.payment.findMany({
+      ctx.prisma.$primary().payment.findMany({
         where: {
-          order: { source: 'POS' },
+          status: 'COMPLETED',
+          order: { source: 'POS', status: { not: 'CANCELLED' } },
           createdAt: { gte: todayMidnight },
         },
         select: {

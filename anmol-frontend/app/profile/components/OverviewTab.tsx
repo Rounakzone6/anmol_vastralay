@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { Camera, Pencil, CheckCircle2, Package, MapPin, X, AlertCircle, Crown, Truck, ArrowRight, Sparkles } from 'lucide-react';
 
@@ -16,9 +17,10 @@ export function OverviewTab({ profile, refetch, updateUser }: { profile: any; re
   );
   const [showOtpModal, setShowOtpModal] = useState<{ type: 'EMAIL' | 'PHONE'; target: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { data: plan } = trpc.membership.getPlan.useQuery();
 
   useEffect(() => {
-    if (profile) {
+    if (profile && !isEditing) {
       setName(profile.name || '');
       setPhone(profile.phone || '');
       setGender(profile.gender || '');
@@ -26,25 +28,34 @@ export function OverviewTab({ profile, refetch, updateUser }: { profile: any; re
         profile.dateOfBirth ? new Date(profile.dateOfBirth).toISOString().split('T')[0] : ''
       );
     }
-  }, [profile]);
+  }, [profile, isEditing]);
 
   const updateMutation = trpc.customer.updateProfile.useMutation({
     onSuccess: (data) => {
       refetch();
       updateUser(data);
       setIsEditing(false);
+      toast.success('Profile updated');
     },
     onError: (err) => {
-      alert(err.message || 'Failed to update profile');
+      toast.error(err.message || 'Failed to update profile');
     },
   });
 
   const uploadMutation = trpc.customer.uploadProfileImage.useMutation({
-    onSuccess: () => refetch(),
+    onSuccess: () => {
+      refetch();
+      toast.success('Profile photo updated');
+    },
+    onError: (err) => toast.error(err.message || 'Failed to upload profile photo'),
   });
 
   const removeMutation = trpc.customer.removeProfileImage.useMutation({
-    onSuccess: () => refetch(),
+    onSuccess: () => {
+      refetch();
+      toast.success('Profile photo removed');
+    },
+    onError: (err) => toast.error(err.message || 'Failed to remove profile photo'),
   });
 
   const handleCancel = () => {
@@ -68,14 +79,20 @@ export function OverviewTab({ profile, refetch, updateUser }: { profile: any; re
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      alert('Image must be less than 5MB');
+      toast.error('Image must be less than 5MB');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      uploadMutation.mutate({ image: reader.result as string });
+      if (typeof reader.result === 'string') {
+        uploadMutation.mutate({ image: reader.result });
+      }
+    };
+    reader.onerror = () => {
+      toast.error('Could not read the selected image file');
     };
     reader.readAsDataURL(file);
   };
@@ -133,14 +150,16 @@ export function OverviewTab({ profile, refetch, updateUser }: { profile: any; re
                 Get Unlimited 100% Free Delivery on All Orders
               </h3>
               <p className="text-xs text-slate-600">
-                Non-members pay standard delivery charges. Join today for only ₹1/year!
+                {plan?.price != null
+                  ? `Non-members pay ₹${plan.deliveryCharge} delivery. Join today for ₹${plan.price}!`
+                  : 'Non-members pay standard delivery charges. View membership plans to save.'}
               </p>
             </div>
             <Link
               href="/membership"
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#85142b] text-white font-bold text-xs hover:bg-[#6c1023] transition-colors shadow-sm shrink-0"
             >
-              <span>Join for ₹1</span>
+              <span>{plan?.price != null ? `Join for ₹${plan.price}` : 'View VIP Plan'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

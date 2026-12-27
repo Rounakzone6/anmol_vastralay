@@ -20,8 +20,7 @@ export const orderRouter = router({
     .input(ValidateCouponSchema)
     .query(async ({ ctx, input }) => {
       // Security: Rate-limit public coupon validation to 10 attempts/min per user/IP
-      const clientKey =
-        ctx.user?.id || (ctx as any).req?.ip || 'anonymous_client';
+      const clientKey = ctx.user?.id || ctx.req?.ip || 'anonymous_client';
       const rateKey = `rate:coupon:${clientKey}`;
       try {
         const attempts = await redis.incr(rateKey);

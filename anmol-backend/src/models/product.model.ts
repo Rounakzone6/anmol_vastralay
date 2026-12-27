@@ -2,38 +2,53 @@ import { Prisma, ProductVariant, ProductKind } from '@prisma/client';
 import { z } from 'zod';
 import { withProductPricing } from '@backend/utils/pricing';
 
+import { isSafeHttpUrl } from '@backend/utils/safe-url';
+
+const safeHttpUrlSchema = z
+  .string()
+  .url()
+  .refine(isSafeHttpUrl, 'Only http/https URLs are allowed');
+
+const ALLOWED_UPLOAD_FOLDERS = new Set([
+  'anmol/products',
+  'anmol/categories',
+  'anmol/banners',
+  'anmol/profiles',
+]);
+
 export const variantInputSchema = z.object({
-  color: z.string().min(1),
-  size: z.string().optional(),
-  stockQty: z.number().int().min(0).default(0),
-  sku: z.string().optional(),
+  color: z.string().trim().min(1).max(60),
+  size: z.string().trim().max(40).optional(),
+  stockQty: z.number().int().min(0).max(1_000_000).default(0),
+  sku: z.string().trim().max(80).optional(),
 });
 
 export const productBaseSchema = z.object({
-  name: z.string().min(2),
-  slug: z.string().optional(),
-  brand: z.string().optional(),
-  categoryId: z.string(),
-  subcategoryId: z.string().optional().nullable(),
+  name: z.string().trim().min(2).max(200),
+  slug: z.string().trim().max(220).optional(),
+  brand: z.string().trim().max(100).optional(),
+  categoryId: z.string().min(1),
+  subcategoryId: z.string().min(1).optional().nullable(),
 
-  description: z.string().optional().nullable(),
-  metaTitle: z.string().optional().nullable(),
-  metaDescription: z.string().optional().nullable(),
+  description: z.string().max(20_000).optional().nullable(),
+  metaTitle: z.string().max(120).optional().nullable(),
+  metaDescription: z.string().max(320).optional().nullable(),
   kind: z.nativeEnum(ProductKind),
-  netPrice: z.number().positive(),
-  discountPercent: z.number().min(0).max(100).default(0),
+  netPrice: z.number().finite().positive().max(10_000_000),
+  discountPercent: z.number().finite().min(0).max(99.99).default(0),
   allowsExtraSaya: z.boolean().optional(),
-  extraSayaPrice: z.number().positive().optional(),
-  variants: z.array(variantInputSchema).optional(),
+  extraSayaPrice: z.number().finite().positive().max(1_000_000).optional(),
+  variants: z.array(variantInputSchema).max(200).optional(),
   imageUrls: z
     .array(
       z.object({
-        url: z.string().url(),
-        publicId: z.string().optional(),
-        altText: z.string().optional().nullable(),
-        sortOrder: z.number().int().optional(),
+        url: safeHttpUrlSchema,
+        publicId: z.string().max(255).optional(),
+        altText: z.string().max(200).optional().nullable(),
+        sortOrder: z.number().int().min(0).max(100).optional(),
       }),
     )
+    .max(10)
     .optional(),
 });
 
@@ -43,11 +58,11 @@ export const ListProductSchema = z.object({
   subcategoryId: z.string().optional(),
 
   kind: z.nativeEnum(ProductKind).optional(),
-  search: z.string().optional(),
+  search: z.string().max(120).optional(),
   includeInactive: z.boolean().optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(20),
-  cursor: z.number().nullish(),
+  cursor: z.number().int().min(1).nullish(),
 });
 
 export const ProductIdSchema = z.object({ id: z.string() });
@@ -78,31 +93,34 @@ export const SetProductActiveSchema = z.object({
 });
 
 export const UpsertVariantSchema = z.object({
-  productId: z.string(),
-  variantId: z.string().optional(),
-  color: z.string().min(1),
-  size: z.string().optional(),
-  stockQty: z.number().int().min(0),
-  sku: z.string().optional(),
+  productId: z.string().min(1),
+  variantId: z.string().min(1).optional(),
+  color: z.string().trim().min(1).max(60),
+  size: z.string().trim().max(40).optional(),
+  stockQty: z.number().int().min(0).max(1_000_000),
+  sku: z.string().trim().max(80).optional(),
 });
 
-export const DeleteVariantSchema = z.object({ variantId: z.string() });
+export const DeleteVariantSchema = z.object({ variantId: z.string().min(1) });
 export const AdjustStockSchema = z.object({
-  variantId: z.string(),
-  delta: z.number().int(),
+  variantId: z.string().min(1),
+  delta: z.number().int().min(-100_000).max(100_000),
 });
 
 export const UploadImageSchema = z.object({
-  dataUri: z.string().min(10),
-  folder: z.string().optional(),
+  dataUri: z.string().min(10).max(8_000_000),
+  folder: z
+    .string()
+    .refine((f) => ALLOWED_UPLOAD_FOLDERS.has(f), 'Invalid upload folder')
+    .optional(),
 });
 
 export const AddImageSchema = z.object({
-  productId: z.string(),
-  url: z.string().url(),
-  publicId: z.string().optional(),
-  altText: z.string().optional().nullable(),
-  sortOrder: z.number().int().optional(),
+  productId: z.string().min(1),
+  url: safeHttpUrlSchema,
+  publicId: z.string().max(255).optional(),
+  altText: z.string().max(200).optional().nullable(),
+  sortOrder: z.number().int().min(0).max(100).optional(),
 });
 
 export const RemoveImageSchema = z.object({
@@ -125,8 +143,6 @@ export const productPublicSelect = {
   extraSayaPrice: true,
   createdAt: true,
   updatedAt: true,
-  createdBy: { select: { id: true, name: true, role: true } },
-  updatedBy: { select: { id: true, name: true, role: true } },
   images: {
     select: { url: true, altText: true, sortOrder: true },
     orderBy: { sortOrder: 'asc' as const },
@@ -180,9 +196,6 @@ export function mapProduct(product: ProductWithRelations) {
     variants: product.variants.map(mapVariant),
     category: product.category,
     subcategory: product.subcategory,
-
-    createdBy: (product as any).createdBy,
-    updatedBy: (product as any).updatedBy,
     createdAt: (product as any).createdAt,
     updatedAt: (product as any).updatedAt,
     averageRating,

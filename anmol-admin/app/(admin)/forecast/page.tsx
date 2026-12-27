@@ -42,7 +42,7 @@ export default function ForecastPage() {
             Forecast unavailable. Please try again later.
           </p>
         </Card>
-      ) : forecasts && forecasts.length > 0 ? (
+      ) : Array.isArray(forecasts) && forecasts.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {forecasts.map((forecast: {categoryName:string;trend:string;demandLevel:string;recommendation:string;reasoning:string}, idx: number) => (
             <Card key={idx} className="overflow-hidden border-slate-200/60 shadow-sm hover:shadow-md transition-all bg-white/80 backdrop-blur-md flex flex-col">

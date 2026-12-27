@@ -185,23 +185,16 @@ export class BannerService {
     let newUrl = existing.imageUrl;
     let newPublicId = existing.publicId;
 
+    let oldPublicIdToDelete: string | null = null;
     if (input.imageData) {
-      // Upload new image
+      // Upload new image before committing DB; delete old asset only after DB update succeeds
       const result = await this.cloudinary.uploadImage(
         input.imageData,
         'anmol/banners',
       );
       newUrl = result.url;
       newPublicId = result.publicId;
-
-      // Delete old image if it existed
-      if (existing.publicId) {
-        await this.cloudinary.deleteImage(existing.publicId).catch(() => {
-          console.warn(
-            `Failed to delete old banner image: ${existing.publicId}`,
-          );
-        });
-      }
+      oldPublicIdToDelete = existing.publicId;
     }
 
     const updated = await this.prisma.banner.update({
@@ -227,6 +220,12 @@ export class BannerService {
       },
     });
 
+    if (oldPublicIdToDelete && oldPublicIdToDelete !== newPublicId) {
+      await this.cloudinary.deleteImage(oldPublicIdToDelete).catch(() => {
+        console.warn(`Failed to delete old banner image: ${oldPublicIdToDelete}`);
+      });
+    }
+
     await this.invalidateCache();
     return updated;
   }
@@ -235,15 +234,15 @@ export class BannerService {
     const existing = await this.prisma.banner.findUnique({ where: { id } });
     if (!existing) notFound('Banner');
 
+    const deleted = await this.prisma.banner.delete({
+      where: { id },
+    });
+
     if (existing.publicId) {
       await this.cloudinary.deleteImage(existing.publicId).catch(() => {
         console.warn(`Failed to delete banner image: ${existing.publicId}`);
       });
     }
-
-    const deleted = await this.prisma.banner.delete({
-      where: { id },
-    });
 
     await this.invalidateCache();
     return deleted;

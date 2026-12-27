@@ -59,13 +59,21 @@ export class WhatsappController {
       }
 
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const body: TwilioWebhookBody = req.body;
-      const from = body.From ?? ''; // "whatsapp:+91..."
-      const messageBody = body.Body ?? '';
-      const mediaUrl = body.MediaUrl0;
-      const mimeType = body.MediaContentType0;
+      const body: TwilioWebhookBody = req.body || {};
+      const from = typeof body.From === 'string' ? body.From : ''; // "whatsapp:+91..."
+      const messageBody =
+        typeof body.Body === 'string' ? body.Body.trim().slice(0, 1000) : '';
+      const mediaUrl =
+        typeof body.MediaUrl0 === 'string' ? body.MediaUrl0 : undefined;
+      const mimeType =
+        typeof body.MediaContentType0 === 'string'
+          ? body.MediaContentType0
+          : undefined;
 
-      this.logger.log(`Received message from ${from}`);
+      const maskedFrom = from ? `***${from.slice(-4)}` : 'unknown';
+      this.logger.log(
+        `Received WhatsApp message from ${maskedFrom} [length: ${messageBody.length}]`,
+      );
 
       // Process with Gemini AI
       const aiResponse = await this.chatbotService.processMessage(

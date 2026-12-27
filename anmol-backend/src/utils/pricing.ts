@@ -10,9 +10,22 @@ export function computeSellingPrice(
   netPrice: Numeric,
   discountPercent?: Numeric | null,
 ): number {
-  const paise = Math.round(toNumber(netPrice) * 100);
-  const basisPoints = Math.round(toNumber(discountPercent ?? 0) * 100);
-  return Math.round((paise * (10000 - basisPoints)) / 10000) / 100;
+  const priceDec = new Prisma.Decimal(netPrice);
+  const rawDiscount = new Prisma.Decimal(discountPercent ?? 0);
+  const clampedDiscount = Prisma.Decimal.min(
+    100,
+    Prisma.Decimal.max(0, rawDiscount),
+  );
+  const paise = priceDec.mul(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
+  const basisPoints = clampedDiscount
+    .mul(100)
+    .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
+  return paise
+    .mul(new Prisma.Decimal(10000).sub(basisPoints))
+    .div(10000)
+    .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+    .div(100)
+    .toNumber();
 }
 
 export function withProductPricing<

@@ -17,8 +17,9 @@ import VaultOrderLoader from '@/components/loaders/VaultOrderLoader';
 
 export default function CheckoutPage() {
   const attempt = useRef({ fingerprint: "", key: "" });
+  const addressInitialized = useRef(false);
   const router = useRouter();
-  const { isAuthenticated, isHydrated } = useAuth();
+  const { user, isAuthenticated, isHydrated } = useAuth();
   
   const [shippingAddress, setShippingAddress] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState<string | 'new'>('new');
@@ -37,6 +38,7 @@ export default function CheckoutPage() {
 
   const { data: myMembership } = trpc.membership.getMyMembership.useQuery(undefined, {
     enabled: isAuthenticated,
+    refetchOnWindowFocus: true,
   });
   const { data: plan } = trpc.membership.getPlan.useQuery();
 
@@ -54,10 +56,11 @@ export default function CheckoutPage() {
   };
 
   useEffect(() => {
-    if (addresses && addresses.length > 0) {
+    if (!addressInitialized.current && addresses && addresses.length > 0) {
       const defaultAddr = addresses.find((a: any) => a.isDefault) || addresses[0];
       setSelectedAddressId(defaultAddr.id);
       setShippingAddress(formatAddress(defaultAddr));
+      addressInitialized.current = true;
     }
   }, [addresses]);
 
@@ -101,25 +104,18 @@ export default function CheckoutPage() {
             });
           },
           prefill: {
-            name: 'Customer',
+            name: user?.name || undefined,
+            email: user?.email || undefined,
+            contact: user?.phone || undefined,
           },
           theme: {
             color: '#85142b',
           },
-          config: {
-            display: {
-              blocks: {
-                upi: {
-                  name: 'Pay via UPI',
-                  instruments: [
-                    { method: 'upi' },
-                  ],
-                },
-              },
-              sequence: ['block.upi'],
-              preferences: {
-                show_default_blocks: false,
-              },
+          modal: {
+            ondismiss: () => {
+              setCheckoutError(
+                'Payment window closed. Check your orders before paying again if money was debited.',
+              );
             },
           },
         };
@@ -232,7 +228,15 @@ export default function CheckoutPage() {
 
   return (
     <div className="bg-[#faf8f5] min-h-screen py-10">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+      <Script
+        src="https://checkout.razorpay.com/v1/checkout.js"
+        strategy="afterInteractive"
+        onError={() =>
+          setCheckoutError(
+            'Could not load payment gateway. Please check your connection or choose cash on delivery.',
+          )
+        }
+      />
       
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Header */}

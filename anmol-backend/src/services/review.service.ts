@@ -1,34 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@backend/services/prisma.service';
+import { CacheService } from '@backend/services/cache.service';
 import { TRPCError } from '@trpc/server';
 import { AddReviewInput, ListReviewsInput } from '@backend/models/review.model';
 
 @Injectable()
 export class ReviewService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private cache: CacheService,
+  ) {}
 
   async addReview(userId: string, input: AddReviewInput) {
     try {
-      // Check if user already reviewed this product
-      const existingReview = await this.prisma.review.findUnique({
-        where: {
-          productId_userId: {
-            productId: input.productId,
-            userId,
-          },
-        },
-      });
+      const primary = this.prisma.$primary();
 
-      if (existingReview) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: 'You have already reviewed this product',
-        });
-      }
-
-      // Check if product exists
-      const product = await this.prisma.product.findUnique({
-        where: { id: input.productId },
+      // Check if product exists and is active
+      const product = await primary.product.findFirst({
+        where: { id: input.productId, isActive: true },
+        select: { id: true },
       });
 
       if (!product) {
@@ -38,82 +28,76 @@ export class ReviewService {
         });
       }
 
-      // For a real app, you might check if the user actually purchased the product here
-      // and set isVerifiedBuyer = true. For now, we leave it false or set it based on past orders.
-
-      const review = await this.prisma.review.create({
+      const review = await primary.review.create({
         data: {
           productId: input.productId,
           userId,
           rating: input.rating,
           title: input.title,
           comment: input.comment,
-          isVerifiedBuyer: false, // Update logic when orders are integrated
+          isVerifiedBuyer: false,
         },
       });
 
+      await this.cache.delPattern('product:*');
       return { success: true, review };
     } catch (error: any) {
       if (error instanceof TRPCError) throw error;
+      if (error?.code === 'P2002') {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'You have already reviewed this product',
+        });
+      }
       throw new TRPCError({
         code: 'INTERNAL_SERVER_ERROR',
-        message: error?.message || 'Failed to add review',
+        message: 'Failed to add review',
         cause: error,
       });
     }
   }
 
   async listReviews(input: ListReviewsInput) {
-    try {
-      const limit = input.limit ?? 10;
+    const limit = input.limit ?? 10;
 
-      const items = await this.prisma.review.findMany({
-        where: { productId: input.productId },
-        take: limit + 1,
-        cursor: input.cursor ? { id: input.cursor } : undefined,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              profileImage: true,
-            },
+    const items = await this.prisma.review.findMany({
+      where: { productId: input.productId },
+      take: limit + 1,
+      cursor: input.cursor ? { id: input.cursor } : undefined,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            profileImage: true,
           },
         },
-      });
+      },
+    });
 
-      let nextCursor: typeof input.cursor | undefined = undefined;
-      if (items.length > limit) {
-        const nextItem = items.pop();
-        nextCursor = nextItem!.id;
-      }
-
-      return {
-        items,
-        nextCursor,
-      };
-    } catch (error) {
-      console.error('Failed to list reviews:', error);
-      return { items: [], nextCursor: undefined };
+    let nextCursor: typeof input.cursor | undefined = undefined;
+    if (items.length > limit) {
+      const nextItem = items.pop();
+      nextCursor = nextItem!.id;
     }
+
+    return {
+      items,
+      nextCursor,
+    };
   }
 
   async getStats(productId: string) {
-    try {
-      const stats = await this.prisma.review.aggregate({
-        where: { productId },
-        _avg: { rating: true },
-        _count: { id: true },
-      });
+    const stats = await this.prisma.review.aggregate({
+      where: { productId },
+      _avg: { rating: true },
+      _count: { id: true },
+    });
 
-      return {
-        averageRating: stats._avg.rating || 0,
-        totalCount: stats._count.id || 0,
-      };
-    } catch (error) {
-      console.error('Failed to get review stats:', error);
-      return { averageRating: 0, totalCount: 0 };
-    }
+    return {
+      averageRating: stats._avg.rating || 0,
+      totalCount: stats._count.id || 0,
+    };
   }
 }

@@ -7,7 +7,7 @@ import { CreateUserSchema, UserIdSchema } from '@backend/models/user.model';
 import { z } from 'zod';
 
 export const userRouter = router({
-  getUsers: staffProcedure.query(async ({ ctx }) => {
+  getUsers: adminProcedure.query(async ({ ctx }) => {
     return ctx.services.user.getUsers();
   }),
 

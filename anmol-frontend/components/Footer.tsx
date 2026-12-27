@@ -129,6 +129,7 @@ export default function Footer({ categories = [] }: { categories?: { name: strin
 
             <div className="rounded-xl overflow-hidden border border-[#c59b27]/40 shadow-md h-28 relative">
               <iframe 
+                title="Anmol Vastralay Boutique Location on Google Maps"
                 src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1177.362648294691!2d84.35432671065797!3d26.570027455783773!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39930f9ccc54e2cb%3A0xc20c683f322f2fae!2sAnmol%20vastralay!5e1!3m2!1sen!2sin!4v1781933271824!5m2!1sen!2sin" 
                 className="absolute inset-0 w-full h-full"
                 style={{ border: 0 }} 

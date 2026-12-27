@@ -34,22 +34,26 @@ function OrdersContent() {
 
   const [reviewOnly, setReviewOnly] = useState(searchParams?.get('review') === '1');
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(highlightId || '');
   const debouncedSearch = useDebounce(search, 500);
 
-  const { data: orders, isLoading, isError, refetch } = trpc.order.adminGetOrders.useQuery({page, reviewOnly, search: debouncedSearch || highlightId || ''});
+  const { data: orders, isLoading, isError, refetch } = trpc.order.adminGetOrders.useQuery({page, reviewOnly, search: debouncedSearch});
 
   useEffect(() => {
-    if (highlightId && orders) {
-      setTimeout(() => {
-        const el = document.getElementById(`order-row-${highlightId}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('bg-violet-100');
-          setTimeout(() => el.classList.remove('bg-violet-100'), 3000);
-        }
-      }, 300);
-    }
+    if (!highlightId || !orders) return;
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
+    const scrollTimer = setTimeout(() => {
+      const el = document.getElementById(`order-row-${highlightId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('bg-violet-100');
+        clearTimer = setTimeout(() => el.classList.remove('bg-violet-100'), 3000);
+      }
+    }, 300);
+    return () => {
+      clearTimeout(scrollTimer);
+      if (clearTimer) clearTimeout(clearTimer);
+    };
   }, [highlightId, orders]);
   
   const filteredOrders = orders?.slice(0, 25) ?? [];
@@ -64,7 +68,15 @@ function OrdersContent() {
     }
   });
   const generateInvoice = trpc.order.adminGenerateInvoice.useMutation({
-    onSuccess: ({ invoiceUrl }) => window.open(invoiceUrl, '_blank', 'noopener,noreferrer'),
+    onSuccess: ({ invoiceUrl }) => {
+      if (/^https?:\/\//i.test(invoiceUrl)) {
+        window.open(invoiceUrl, '_blank', 'noopener,noreferrer');
+        toast.success('Invoice ready');
+      } else {
+        toast.error('Invoice URL is invalid');
+      }
+    },
+    onError: (err) => toast.error(err.message || 'Failed to generate invoice'),
   });
 
   return (

@@ -69,7 +69,7 @@ export class HealthService {
       this.logger.error(`Primary database healthcheck failed: ${err?.message}`);
       primaryDbHealth = {
         status: 'down',
-        error: err?.message,
+        error: 'Database unavailable',
       };
       overallStatus = 'unhealthy';
     }
@@ -91,7 +91,7 @@ export class HealthService {
       this.logger.warn(`Read pool healthcheck failed: ${err?.message}`);
       replicaDbHealth = {
         status: 'down',
-        error: err?.message,
+        error: 'Read database unavailable',
       };
       if (overallStatus === 'healthy') overallStatus = 'degraded';
     }
@@ -107,9 +107,10 @@ export class HealthService {
           latencyMs: Date.now() - start,
         };
       } else {
+        this.logger.warn(`Redis unexpected ping response: ${pingRes}`);
         redisHealth = {
           status: 'down',
-          error: `Unexpected ping response: ${pingRes}`,
+          error: 'Cache unavailable',
         };
         if (overallStatus === 'healthy') overallStatus = 'degraded';
       }
@@ -117,7 +118,7 @@ export class HealthService {
       this.logger.warn(`Redis healthcheck failed: ${err?.message}`);
       redisHealth = {
         status: 'down',
-        error: err?.message,
+        error: 'Cache unavailable',
       };
       if (overallStatus === 'healthy') overallStatus = 'degraded';
     }

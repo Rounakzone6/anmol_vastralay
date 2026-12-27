@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useState } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
 import { Button, Card, Input, Label, Textarea, Spinner } from '@/components/ui';
 import { trpc } from '@/lib/trpc';
@@ -11,21 +12,29 @@ export default function CategoryDetailsPage({ params }: { params: Promise<{ id: 
   const { id } = use(params);
   const utils = trpc.useUtils();
   
-  const { data: category } = trpc.category.getById.useQuery({ id });
+  const { data: category, isLoading, error } = trpc.category.getById.useQuery({ id });
 
   const createSubcategory = trpc.category.createSubcategory.useMutation({
     onSuccess: () => {
       utils.category.list.invalidate();
+      utils.category.getById.invalidate({ id });
       setShowSubForm(false);
       setSubName('');
       setSubDesc('');
       setSubMetaTitle('');
       setSubMetaDesc('');
-    }
+      toast.success('Subcategory created');
+    },
+    onError: (err) => toast.error(err.message || 'Failed to create subcategory'),
   });
 
   const deleteSubcategory = trpc.category.deleteSubcategory.useMutation({
-    onSuccess: () => utils.category.list.invalidate(),
+    onSuccess: () => {
+      utils.category.list.invalidate();
+      utils.category.getById.invalidate({ id });
+      toast.success('Subcategory deleted');
+    },
+    onError: (err) => toast.error(err.message || 'Failed to delete subcategory'),
   });
 
 
@@ -37,10 +46,19 @@ export default function CategoryDetailsPage({ params }: { params: Promise<{ id: 
 
 
 
-  if (!category) return (
+  if (isLoading) return (
     <div className="p-12 flex flex-col items-center justify-center text-slate-400">
       <Spinner size={32} className="mb-4" />
       <p className="text-sm font-medium">Loading category details...</p>
+    </div>
+  );
+
+  if (error || !category) return (
+    <div className="p-12 text-center space-y-4">
+      <p className="text-sm font-medium text-rose-600">{error?.message || 'Category not found.'}</p>
+      <Link href="/categories" className="text-sm text-violet-600 hover:underline">
+        Back to Categories
+      </Link>
     </div>
   );
 

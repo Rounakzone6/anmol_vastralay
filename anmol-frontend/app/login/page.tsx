@@ -86,7 +86,12 @@ export default function LoginPage() {
         <div className="w-full max-w-105">
           <div className="lg:hidden mb-8">
             <h2 className="display">Welcome back</h2>
-            <p className="mt-1 text-sm text-gray-500">Sign in to your account</p>
+            <p className="mt-1 text-sm text-gray-500">
+              Sign in to your account ·{' '}
+              <Link href={alternateLink} className="font-semibold text-[#85142b] hover:underline">
+                Create account →
+              </Link>
+            </p>
           </div>
 
           <div className="hidden lg:block mb-7">

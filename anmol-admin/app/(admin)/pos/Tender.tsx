@@ -68,14 +68,10 @@ export function Tender({
   | 'handleCheckout'
 >) {
   const upiQrString =
-    'upi://pay?' +
-    new URLSearchParams({
-      pa: merchant || '',
-      pn: 'Anmol Vastralay',
-      am: grandTotal.toFixed(2),
-      cu: 'INR',
-      tn: 'POS-BILL',
-    });
+    `upi://pay?pa=${encodeURIComponent(merchant || '')}` +
+    `&pn=${encodeURIComponent('Anmol Vastralay')}` +
+    `&am=${encodeURIComponent(grandTotal.toFixed(2))}` +
+    `&cu=INR&tn=${encodeURIComponent('POS-BILL')}`;
   return (
     <>
       <div className="p-3.5 bg-slate-950/90 border-t border-slate-800 space-y-3 shrink-0">

@@ -51,7 +51,7 @@ export class EmailService {
 
     // SMTP Configuration
     const host = config.get<string>('SMTP_HOST');
-    const port = config.get<number>('SMTP_PORT') || 587;
+    const port = Number(config.get('SMTP_PORT')) || 587;
     const user = config.get<string>('SMTP_USER');
     const pass = config.get<string>('SMTP_PASS');
     const smtpFromRaw = config.get<string>('SMTP_FROM_EMAIL') || user || '';
@@ -201,9 +201,11 @@ export class EmailService {
       }
     }
 
-    // 3. Fallback for development if no service is configured
+    // All configured email providers failed or none configured
     this.logger.warn(
-      `Email skipped (neither Resend nor SMTP configured): ${message.subject} -> ${message.to}`,
+      !this.resend && !this.transport
+        ? `Email skipped (neither Resend nor SMTP configured): ${message.subject} -> ${message.to}`
+        : `Email delivery failed across all configured providers: ${message.subject} -> ${message.to}`,
     );
     return false;
   }
